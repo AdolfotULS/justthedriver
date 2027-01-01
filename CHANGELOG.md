@@ -20,7 +20,11 @@ First public version.
 
 - An empty `HKLM\SOFTWARE\JustTheDriver` key no longer stays after an installation.
 - The command line returns 3 when the driver is active but the NVIDIA installer reported an error.
-- The NVIDIA App also brings FrameView, which its overlay uses.
+- The NVIDIA App also brings FrameView, which its overlay uses, and each component says what it needs.
+- The processors for the interrupts can be typed as a hexadecimal value.
+- "Use previous settings" also works if you only copied a folder or built the single `.exe`.
+- A downloaded copy of the program can replace the installed one.
+- The command line can look for cards, show what each component does and leave the telemetry of the installer on.
 - The Windows folders and the environment of PowerShell no longer depend on variables that another program can change.
 - Unfinished files are deleted after a day, and the original files of a modified driver are recovered after a cut.
 - Screen readers announce the page, the progress and the errors, and read the explanation of each option.

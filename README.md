@@ -4,7 +4,7 @@ Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official d
 
 <p>
   <img src="docs/images/driver.png" width="32%" alt="First page: the card, the installed driver, and the choice between the best driver, another version or a file on disk">
-  <img src="docs/images/components.png" width="32%" alt="Second page: the list of components, with only the display driver, HDMI audio and PhysX selected">
+  <img src="docs/images/components.png" width="32%" alt="Second page: the list of components, with only the display driver, HDMI audio and PhysX selected, and what the NVIDIA App does and needs">
   <img src="docs/images/tweaks.png" width="32%" alt="Fourth page: the installation tweaks, each with a short explanation">
 </p>
 
