@@ -10,9 +10,9 @@ Open `JustTheDriver.exe`. Windows asks for administrator rights and a window gui
 2. **Components:** what you want to keep. Selecting one adds what it needs. If the package has parts that the program does not know, it shows them before continuing.
 3. **Preparation:** downloads the package, checks that NVIDIA signed it and trims it. You can cancel it.
 4. **Tweaks:** installer options and optional system changes.
-5. **Installation:** opens the NVIDIA installer and checks which version is active afterwards.
+5. **Installation:** lists what you chose, opens the NVIDIA installer and checks which version is active afterwards.
 
-Packages are stored in `JustTheDriver-drivers`, next to the program. Preparing a version again replaces its trimmed folder. The last settings are stored in `JustTheDriver.json`.
+Packages are stored in `JustTheDriver-drivers`, next to the program. Preparing a version again replaces its trimmed folder. What was left unfinished there, for example by a power cut, is deleted when a day has passed and you prepare another one. The last settings are stored in `JustTheDriver.json`.
 
 The prepared folder has its own `JustTheDriver.json` with the choices made for it, so a copy of the folder ("Copy folder…" on the last page) installs the same way on another computer with `justthedriver-cli install`. The programs to run before and after must exist there at the same path. Only install folders from people you trust: the programs inside run as administrator.
 
@@ -21,7 +21,7 @@ The prepared folder has its own `JustTheDriver.json` with the choices made for i
 The first page also offers:
 
 - **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list.
-- **Notify me about new drivers:** installs the program and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen.
+- **Notify me about new drivers:** installs the program and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
 
 `JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked.
 

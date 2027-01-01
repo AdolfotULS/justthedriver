@@ -1,6 +1,7 @@
 use std::{
     ffi::OsStr,
     fs, io,
+    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     ptr::null,
     thread,
@@ -10,7 +11,10 @@ use std::{
 use anyhow::{Context, Result};
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use windows_sys::Win32::{
-    Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW},
+    Storage::FileSystem::{
+        DELETE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_DELAY_UNTIL_REBOOT,
+        MoveFileExW,
+    },
     UI::Shell::{
         QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
         QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
@@ -20,7 +24,7 @@ use windows_sys::Win32::{
 use crate::{
     app,
     catalog::Catalog,
-    choices, gpu, install as installation, powershell,
+    choices, folders, gpu, install as installation, powershell,
     registry::{Root, Value},
     signature::wide,
     tweaks::PROGRAM_KEY,
@@ -32,6 +36,8 @@ const NAME: &str = "JustTheDriver";
 const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\JustTheDriver";
 const NOTIFIED: &str = "NotifiedVersion";
 const UPDATES: &str = "CheckUpdates";
+const GAME_READY: u32 = 1;
+const STUDIO: u32 = 2;
 pub const CHECK: &str = "--check";
 pub const CHECK_STUDIO: &str = "--check-studio";
 pub const INSTALL: &str = "--install";
@@ -65,7 +71,7 @@ pub fn is_installed() -> bool {
 
 pub fn install() -> Result<()> {
     let program = program()?;
-    let current = std::env::current_exe()?;
+    let current = crate::program()?;
     if current != program {
         fs::create_dir_all(program.parent().context("invalid folder")?)?;
         fs::copy(&current, &program)
@@ -90,17 +96,33 @@ pub fn install() -> Result<()> {
     Ok(())
 }
 
-pub fn checks_updates() -> bool {
-    Root::machine()
-        .read(PROGRAM_KEY, UPDATES)
-        .is_ok_and(|value| value.is_some())
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Updates {
+    Off,
+    GameReady,
+    Studio,
+}
+
+impl Updates {
+    pub fn read(root: &Root) -> Self {
+        match root.read(PROGRAM_KEY, UPDATES) {
+            Ok(Some(value)) if value == Value::dword(STUDIO) => Self::Studio,
+            Ok(Some(_)) => Self::GameReady,
+            _ => Self::Off,
+        }
+    }
+
+    fn save(root: &Root, studio: bool) -> io::Result<()> {
+        let kind = if studio { STUDIO } else { GAME_READY };
+        root.write(PROGRAM_KEY, UPDATES, &Value::dword(kind))
+    }
 }
 
 pub fn enable_updates(studio: bool) -> Result<()> {
     install()?;
     let program = program()?;
     create_task(&program, studio, false)?;
-    Ok(Root::machine().write(PROGRAM_KEY, UPDATES, &Value::dword(1))?)
+    Ok(Updates::save(&Root::machine(), studio)?)
 }
 
 pub fn disable_updates() -> Result<()> {
@@ -188,10 +210,11 @@ pub fn uninstall() -> Result<()> {
 pub fn remove() -> Result<()> {
     // An installation in progress needs the values that this deletes.
     let _turn = installation::Turn::take().context(installation::BUSY)?;
+    let program = program()?;
+    ensure_closed(&program)?;
     let root = Root::machine();
     updates::restore(&root)?;
     disable_updates()?;
-    let program = program()?;
     let folder = program.parent().context("invalid folder")?;
     remove_downloads(folder)?;
     ignore_missing(fs::remove_file(shortcut()?))?;
@@ -209,6 +232,15 @@ pub fn remove() -> Result<()> {
     Ok(())
 }
 
+/// An open copy keeps its file in place, and then the uninstaller would stop halfway.
+fn ensure_closed(program: &Path) -> Result<()> {
+    let opened = fs::File::options()
+        .access_mode(DELETE)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .open(program);
+    ignore_missing(opened.map(|_| ())).context("close JustTheDriver and uninstall it again")
+}
+
 fn remove_downloads(folder: &Path) -> io::Result<()> {
     ignore_missing(fs::remove_dir_all(folder.join(app::DRIVERS_FOLDER)))?;
     ignore_missing(fs::remove_file(folder.join(choices::FILE)))
@@ -222,13 +254,13 @@ fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
 }
 
 fn program() -> Result<PathBuf> {
-    let folder = std::env::var_os("ProgramFiles").context("missing variable ProgramFiles")?;
-    Ok(PathBuf::from(folder).join(NAME).join("JustTheDriver.exe"))
+    Ok(folders::program_files()?
+        .join(NAME)
+        .join("JustTheDriver.exe"))
 }
 
 fn shortcut() -> Result<PathBuf> {
-    let folder = std::env::var_os("ProgramData").context("missing variable ProgramData")?;
-    Ok(PathBuf::from(folder)
+    Ok(folders::program_data()?
         .join(r"Microsoft\Windows\Start Menu\Programs")
         .join("JustTheDriver.lnk"))
 }
@@ -238,7 +270,8 @@ fn create_shortcut(link: &Path, program: &Path) -> Result<()> {
         ("JUSTTHEDRIVER_LINK", link.as_os_str()),
         ("JUSTTHEDRIVER_PROGRAM", program.as_os_str()),
     ];
-    powershell::run(CREATE_SHORTCUT, &values).context("could not create the shortcut")
+    powershell::run(CREATE_SHORTCUT, &values).context("could not create the shortcut")?;
+    Ok(())
 }
 
 fn create_task(program: &Path, studio: bool, dry_run: bool) -> Result<()> {
@@ -250,7 +283,8 @@ fn create_task(program: &Path, studio: bool, dry_run: bool) -> Result<()> {
     if dry_run {
         values.push(("JUSTTHEDRIVER_DRY_RUN", OsStr::new("1")));
     }
-    powershell::run(CREATE_TASK, &values).context("could not create the scheduled task")
+    powershell::run(CREATE_TASK, &values).context("could not create the scheduled task")?;
+    Ok(())
 }
 
 pub fn is_newer(candidate: &str, installed: &str) -> bool {
@@ -266,6 +300,17 @@ pub fn is_newer(candidate: &str, installed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remembers_which_drivers_it_looks_for() {
+        let hive = crate::registry::testing::Hive::default();
+        let root = &hive.root;
+        assert_eq!(Updates::read(root), Updates::Off);
+        for (studio, expected) in [(true, Updates::Studio), (false, Updates::GameReady)] {
+            Updates::save(root, studio).unwrap();
+            assert_eq!(Updates::read(root), expected);
+        }
+    }
 
     #[test]
     fn compares_driver_versions() {
@@ -296,6 +341,17 @@ mod tests {
         create_shortcut(&link, &program).unwrap();
         assert!(link.is_file());
         create_task(&program, true, true).unwrap();
+    }
+
+    #[test]
+    fn an_open_copy_stops_the_uninstaller_before_it_changes_anything() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("program.exe");
+        ensure_closed(&program).unwrap();
+        fs::write(&program, "").unwrap();
+        ensure_closed(&program).unwrap();
+        let _open = crate::archive::lock(&program).unwrap();
+        assert!(ensure_closed(&program).is_err());
     }
 
     #[test]

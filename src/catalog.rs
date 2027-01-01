@@ -1,7 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -9,7 +9,7 @@ use quick_xml::{Reader, events::Event};
 use serde::Deserialize;
 use ureq::{Agent, http::Uri};
 
-use crate::{manifest::attribute, progress::Progress, storage};
+use crate::{manifest::attribute, progress::Progress, signature, storage};
 
 const PRODUCTS_URL: &str = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
 const SERIES_URL: &str = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=2";
@@ -174,12 +174,13 @@ impl Catalog {
             .get("content-length")
             .and_then(|value| value.to_str().ok()?.parse().ok())
             .context("the server did not report the file size")?;
-        if fs::metadata(&target).is_ok_and(|existing| existing.len() == total) {
+        if is_complete(&target, total) {
             return Ok(target);
         }
         progress.start("Downloading the NVIDIA driver", total);
         progress.detail(&file_name);
         fs::create_dir_all(directory)?;
+        storage::remove_stale(directory, SystemTime::now());
         storage::ensure_space(directory, total)?;
         let mut partial = tempfile::Builder::new()
             .prefix(".download-")
@@ -208,6 +209,12 @@ impl Catalog {
             .limit(MAX_LIST_BYTES)
             .read_to_string()?)
     }
+}
+
+/// A damaged file can have the right size. It is downloaded again instead of failing every time.
+fn is_complete(file: &Path, bytes: u64) -> bool {
+    fs::metadata(file).is_ok_and(|existing| existing.len() == bytes)
+        && signature::verify_nvidia(file).is_ok()
 }
 
 pub fn trusted_file_name(url: &str) -> Result<String> {
@@ -361,6 +368,14 @@ mod tests {
         assert_eq!(parse_drivers(ok).unwrap()[0].version, "621.47");
         let failed = r#"{"Success":"0","IDS":[{"downloadInfo":{"Success":"0","ID":""}}]}"#;
         assert!(parse_drivers(failed).is_err());
+    }
+
+    #[test]
+    fn a_damaged_download_is_not_used_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("driver.exe");
+        fs::write(&file, "damaged").unwrap();
+        assert!(!is_complete(&file, 7));
     }
 
     #[test]
