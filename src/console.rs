@@ -57,7 +57,8 @@ fn confirm(question: &str) -> bool {
     read.is_ok() && matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
-fn describe(choices: &Choices) -> Vec<String> {
+/// What an installation with these choices does, apart from installing the driver.
+pub fn describe(choices: &Choices) -> Vec<String> {
     let mut lines = Vec::new();
     let mut add = |active: bool, text: &str| {
         if active {

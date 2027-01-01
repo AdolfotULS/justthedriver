@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use anyhow::{Context, Result, ensure};
@@ -14,7 +15,8 @@ use crate::{
     install::{BUSY, Turn},
     manifest::{self, InstallerOptions},
     progress::Progress,
-    resign, storage,
+    resign::{self, Signed},
+    storage,
 };
 
 const SETUP: &str = "setup.cfg";
@@ -24,6 +26,8 @@ const CATALOG: &str = "Display.Driver/NV_DISP.CAT";
 const DEVICES: &str = "ListDevices.txt";
 /// The driver files before changing them, only during an installation.
 const BACKUP: &str = "JustTheDriver-original";
+/// A backup that is being deleted, which may already be incomplete.
+const OLD_BACKUP: &str = "JustTheDriver-original-old";
 const REQUIRED_FILES: [&str; 3] = ["setup.exe", SETUP, "Display.Driver/DisplayDriver.nvi"];
 
 /// Changes to the driver itself. They need a new signature.
@@ -69,6 +73,7 @@ pub fn prepare(
     let parent = output.parent().context("the output folder is not valid")?;
     fs::create_dir_all(parent)?;
     let is_removed = |path: &str| selection.removes(path);
+    storage::remove_stale(parent, SystemTime::now());
     storage::ensure_space(parent, package.size(is_removed))?;
     let staging = tempfile::Builder::new()
         .prefix(".justthedriver-")
@@ -111,7 +116,10 @@ impl Prepared {
     /// Opens a folder prepared before, keeping the installer options it has.
     pub fn open(directory: &Path) -> Result<Self> {
         let directory = std::path::absolute(directory)?;
-        if directory.join(BACKUP).exists() {
+        if [BACKUP, OLD_BACKUP]
+            .iter()
+            .any(|name| directory.join(name).exists())
+        {
             // Another copy of the program may be installing those files now.
             let _turn = Turn::take().context(BUSY)?;
             restore_originals(&directory)?;
@@ -198,17 +206,16 @@ impl Prepared {
         Ok(fs::rename(staging.path(), backup)?)
     }
 
-    /// Applies the changes to the original driver and signs it. Returns the new catalog, if any.
-    pub fn modify_driver(&self, options: &DriverOptions) -> Result<Option<PathBuf>> {
+    /// Applies the changes to the original driver and signs it. Returns its signature, if it has a
+    /// new one.
+    pub fn modify_driver(&self, options: &DriverOptions) -> Result<Option<Signed>> {
         for (path, data) in &self.originals {
             fs::write(path, data)
                 .with_context(|| format!("could not restore {}", path.display()))?;
         }
         let backup = self.directory.join(BACKUP);
         if !options.modifies() {
-            if backup.exists() {
-                fs::remove_dir_all(backup)?;
-            }
+            remove_backup(&self.directory)?;
             return Ok(None);
         }
         self.back_up(&backup)?;
@@ -236,24 +243,42 @@ impl Prepared {
             fs::write(&path, list)?;
         }
         let catalog = self.directory.join(CATALOG);
-        resign::rebuild(
-            &self.directory.join(DRIVER),
-            &catalog,
-            options.keep_signatures,
-        )?;
-        Ok(Some(catalog))
+        let driver = self.directory.join(DRIVER);
+        resign::rebuild(&driver, &catalog, options.keep_signatures).map(Some)
     }
 }
 
 /// Undoes the changes of an installation that was cut short.
 fn restore_originals(directory: &Path) -> Result<()> {
     let backup = directory.join(BACKUP);
-    for (path, _) in driver_originals(directory)? {
-        let original = backup.join(file_name(&path));
-        fs::copy(original, &path)
-            .with_context(|| format!("could not restore {}", path.display()))?;
+    if backup.exists() {
+        // The backup says what to restore, because the driver may have lost a file.
+        for entry in fs::read_dir(&backup)? {
+            let original = entry?.path();
+            let name = file_name(&original);
+            let path = if name.eq_ignore_ascii_case(DEVICES) {
+                directory.join(DEVICES)
+            } else {
+                directory.join(DRIVER).join(name)
+            };
+            fs::copy(original, &path)
+                .with_context(|| format!("could not restore {}", path.display()))?;
+        }
     }
-    Ok(fs::remove_dir_all(backup)?)
+    remove_backup(directory)
+}
+
+/// It gets another name first, so that an incomplete one is never restored.
+fn remove_backup(directory: &Path) -> Result<()> {
+    let [backup, old] = [BACKUP, OLD_BACKUP].map(|name| directory.join(name));
+    if old.exists() {
+        fs::remove_dir_all(&old)?;
+    }
+    if backup.exists() {
+        fs::rename(&backup, &old)?;
+        fs::remove_dir_all(&old)?;
+    }
+    Ok(())
 }
 
 fn driver_originals(directory: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>> {
@@ -398,14 +423,20 @@ mod tests {
         assert!(supports_device(directory, &options(), "abcd").unwrap());
         // Repeating it must start again from the original files.
         for _ in 0..2 {
-            let catalog = prepared.modify_driver(&options()).unwrap().unwrap();
+            let catalog = prepared.modify_driver(&options()).unwrap().unwrap().catalog;
             assert!(is_covered(&catalog, &main));
             assert!(listed());
         }
-        // As if the program had been closed here.
+        // As if the computer had turned off while it wrote the catalog, and later while it deleted
+        // the backup.
+        fs::remove_file(directory.join(CATALOG)).unwrap();
         restore_originals(directory).unwrap();
         assert_eq!(fs::read_to_string(&main).unwrap(), inf);
+        assert_eq!(fs::read(directory.join(CATALOG)).unwrap(), b"original");
         assert!(!directory.join(BACKUP).exists());
+        fs::create_dir(directory.join(OLD_BACKUP)).unwrap();
+        restore_originals(directory).unwrap();
+        assert!(!directory.join(OLD_BACKUP).exists());
 
         prepared.modify_driver(&options()).unwrap();
         let untouched = prepared.modify_driver(&DriverOptions::default()).unwrap();
@@ -427,7 +458,7 @@ mod tests {
                 keep_signatures,
                 ..options()
             };
-            let catalog = prepared.modify_driver(&options).unwrap().unwrap();
+            let catalog = prepared.modify_driver(&options).unwrap().unwrap().catalog;
             assert!(is_covered(&catalog, &driver.join("nv_dispi.inf")));
             assert_eq!(
                 is_covered(&catalog, &driver.join("nvlddmkm.sys")),

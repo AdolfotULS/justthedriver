@@ -10,6 +10,10 @@ fn main() -> ExitCode {
         return code;
     }
     let argument = std::env::args().nth(1);
+    // Uninstalling renames this file. Who needs the lock asks for it again and gets the error.
+    if argument.as_deref() != Some(machine::UNINSTALL) {
+        let _ = justthedriver::program();
+    }
     let result = match argument.as_deref() {
         // A failed check, for example without a connection, must not interrupt the user.
         Some(machine::CHECK) => {
