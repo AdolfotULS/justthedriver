@@ -31,7 +31,7 @@ When it opens, the program asks GitHub if there is a newer version of itself and
 
 ## Tweaks
 
-They are applied after the installation and need a restart. The program stores the previous values in `HKLM\SOFTWARE\JustTheDriver`, and "Undo applied tweaks" on the first page restores them.
+They are applied after the installation and need a restart. The program stores the previous values in `HKLM\SOFTWARE\JustTheDriver`, and "Undo applied tweaks" on the first page restores them. That key is deleted when nothing is left in it.
 
 | Tweak | What it changes |
 |---|---|
@@ -125,6 +125,15 @@ Options of `install`. All except `--control-panel` and the last two need a termi
 | `--easy-anti-cheat` | Signs a modified driver with the method compatible with Easy Anti-Cheat |
 | `--restart` | Restarts Windows at the end if it is needed. Only for folders created with `build --unattended` |
 | `--ignore-saved` | Does not use the choices saved in the folder |
+
+Exit codes, for scripts. The single `.exe` uses them too:
+
+| Code | Meaning |
+|---|---|
+| 0 | It worked. After an installation, the driver is active, or a restart that you allowed activates it |
+| 1 | It failed, or a step after installing the driver failed. The message says which one |
+| 2 | The command line is not valid. The single `.exe` returns 1 |
+| 3 | The chosen version of the driver is active, but the NVIDIA installer reported an error. The message has its code. If that version was already installed, check that the installation was not cancelled |
 
 To install without any questions:
 

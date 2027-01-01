@@ -22,9 +22,8 @@ use crate::{
     catalog::Catalog,
     choices, gpu, install as installation, powershell,
     registry::{Root, Value},
-    resign,
     signature::wide,
-    tweaks::{self, PROGRAM_KEY},
+    tweaks::PROGRAM_KEY,
     updates,
 };
 
@@ -106,7 +105,7 @@ pub fn enable_updates(studio: bool) -> Result<()> {
 
 pub fn disable_updates() -> Result<()> {
     powershell::run(DELETE_TASK, &[]).context("could not remove the scheduled task")?;
-    Ok(Root::machine().delete(PROGRAM_KEY, UPDATES)?)
+    Ok(Root::machine().forget(PROGRAM_KEY, UPDATES)?)
 }
 
 /// Runs in the background: it stays silent without news and mentions each version only once.
@@ -197,9 +196,8 @@ pub fn remove() -> Result<()> {
     remove_downloads(folder)?;
     ignore_missing(fs::remove_file(shortcut()?))?;
     root.delete_key(UNINSTALL_KEY)?;
-    if !tweaks::can_undo(&root) && !resign::has_trusted(&root) {
-        root.delete_key(PROGRAM_KEY)?;
-    }
+    // What is needed to undo the tweaks and the certificates stays.
+    root.forget(PROGRAM_KEY, NOTIFIED)?;
     // A running program cannot delete itself. With another name, a copy installed again before the
     // restart is not deleted with it.
     let old = program.with_extension("old");

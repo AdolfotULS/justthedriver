@@ -6,7 +6,11 @@ use anyhow::{Result, ensure};
 use clap::ValueEnum;
 
 use crate::{
-    choices::Choices, install, manifest::InstallerOptions, programs::Programs, slim::Prepared,
+    choices::Choices,
+    install::{self, Outcome},
+    manifest::InstallerOptions,
+    programs::Programs,
+    slim::Prepared,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,7 +22,7 @@ pub enum Ask {
 }
 
 /// Shows the choices, asks and installs.
-pub fn install(prepared: &Prepared, choices: &Choices, ask: Ask) -> Result<()> {
+pub fn install(prepared: &Prepared, choices: &Choices, ask: Ask) -> Result<Outcome> {
     let runs_programs = !choices.programs.as_ref().is_none_or(Programs::is_empty);
     ensure!(
         install::is_administrator()

@@ -1,10 +1,14 @@
-use std::{io, ptr::null_mut};
+use std::{
+    io,
+    ptr::{null, null_mut},
+};
 
 use windows_sys::Win32::{
     Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS},
     System::Registry::{
-        HKEY, HKEY_LOCAL_MACHINE, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_SZ, RRF_NOEXPAND,
-        RRF_RT_ANY, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
+        HKEY, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_SZ,
+        RRF_NOEXPAND, RRF_RT_ANY, RegCloseKey, RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW,
+        RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetKeyValueW,
     },
 };
 
@@ -115,6 +119,45 @@ impl Root {
         }
     }
 
+    /// Deletes a value of this program, and its key when nothing else is left in it.
+    pub fn forget(&self, key: &str, name: &str) -> io::Result<()> {
+        self.delete(key, name)?;
+        self.delete_if_empty(key)
+    }
+
+    pub fn delete_if_empty(&self, key: &str) -> io::Result<()> {
+        let key = wide(key);
+        let (mut subkeys, mut values) = (0, 0);
+        let counted = unsafe {
+            let mut open = null_mut();
+            match RegOpenKeyExW(self.0, key.as_ptr(), 0, KEY_QUERY_VALUE, &mut open) {
+                ERROR_SUCCESS => {}
+                code => return ignore_missing(code),
+            }
+            let code = RegQueryInfoKeyW(
+                open,
+                null_mut(),
+                null_mut(),
+                null(),
+                &mut subkeys,
+                null_mut(),
+                null_mut(),
+                &mut values,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            RegCloseKey(open);
+            code
+        };
+        check(counted)?;
+        if subkeys > 0 || values > 0 {
+            return Ok(());
+        }
+        ignore_missing(unsafe { RegDeleteKeyW(self.0, key.as_ptr()) })
+    }
+
     pub fn delete_key(&self, key: &str) -> io::Result<()> {
         let key = wide(key);
         ignore_missing(unsafe { RegDeleteTreeW(self.0, key.as_ptr()) })
@@ -139,7 +182,7 @@ fn check(code: u32) -> io::Result<()> {
 #[cfg(test)]
 pub mod testing {
     use super::*;
-    use windows_sys::Win32::System::Registry::{KEY_ALL_ACCESS, RegCloseKey, RegLoadAppKeyW};
+    use windows_sys::Win32::System::Registry::{KEY_ALL_ACCESS, RegLoadAppKeyW};
 
     /// Private registry stored in a temporary file; the real one is never touched.
     pub struct Hive {
@@ -161,10 +204,42 @@ pub mod testing {
         }
     }
 
+    impl Root {
+        pub fn has_key(&self, key: &str) -> bool {
+            let key = wide(key);
+            let mut open = null_mut();
+            let code =
+                unsafe { RegOpenKeyExW(self.0, key.as_ptr(), 0, KEY_QUERY_VALUE, &mut open) };
+            if code == ERROR_SUCCESS {
+                unsafe { RegCloseKey(open) };
+            }
+            code == ERROR_SUCCESS
+        }
+    }
+
     impl Drop for Hive {
         fn drop(&mut self) {
             unsafe { RegCloseKey(self.root.0) };
         }
+    }
+
+    #[test]
+    fn the_last_value_takes_its_key_with_it() {
+        let hive = Hive::default();
+        let root = &hive.root;
+        root.forget("A", "missing").unwrap();
+        for name in ["x", "y"] {
+            root.write("A", name, &Value::dword(1)).unwrap();
+        }
+        root.write(r"B\inside", "x", &Value::dword(1)).unwrap();
+        root.write("B", "x", &Value::dword(1)).unwrap();
+
+        root.forget("A", "x").unwrap();
+        assert_eq!(root.read("A", "y").unwrap(), Some(Value::dword(1)));
+        root.forget("A", "y").unwrap();
+        assert!(!root.has_key("A"));
+        root.forget("B", "x").unwrap();
+        assert!(root.has_key(r"B\inside"));
     }
 
     #[test]

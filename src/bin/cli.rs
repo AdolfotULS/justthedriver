@@ -16,7 +16,7 @@ use justthedriver::{
     console::{self, Ask},
     gpu::{self, Gpu},
     inf::{self, DEFAULT_NAME, Hardware},
-    install,
+    install::{self, Outcome},
     manifest::InstallerOptions,
     progress::Progress,
     registry::Root,
@@ -209,7 +209,7 @@ fn main() -> ExitCode {
         return code;
     }
     match run(Cli::parse().command) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(outcome) => outcome.exit_code().into(),
         Err(error) => {
             eprintln!("Error: {error:#}");
             ExitCode::FAILURE
@@ -217,11 +217,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(command: Command) -> Result<()> {
+fn run(command: Command) -> Result<Outcome> {
     if let Err(error) = install::recover() {
         eprintln!("Warning: {error:#}");
     }
-    match command {
+    let done: Result<()> = match command {
         Command::Detect => detect(),
         Command::List { target, limit } => {
             for driver in find_drivers(&Catalog::new(), &target, limit)? {
@@ -247,7 +247,7 @@ fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Build(args) => build(&args),
-        Command::Install(args) => install(&args),
+        Command::Install(args) => return install(&args),
         Command::Copy { folder, target } => {
             let prepared = Prepared::open(&folder)?;
             storage::copy_folder(&prepared.directory, &target, &Progress::console())?;
@@ -278,7 +278,8 @@ fn run(command: Command) -> Result<()> {
             println!("Certificates removed");
             Ok(())
         }
-    }
+    };
+    done.map(|()| Outcome::Completed)
 }
 
 impl SystemArgs {
@@ -326,7 +327,7 @@ impl SystemArgs {
     }
 }
 
-fn install(args: &InstallArgs) -> Result<()> {
+fn install(args: &InstallArgs) -> Result<Outcome> {
     let prepared = Prepared::open(&args.folder)?;
     let saved = if args.ignore_saved {
         console::unsaved()
