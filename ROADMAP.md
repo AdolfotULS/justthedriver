@@ -17,6 +17,10 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [ ] Classic Control Panel after signing in again.
 - [ ] A driver without telemetry, signed by JustTheDriver.
 - [ ] The notice of a new driver, and with a full screen game open.
+- [ ] Programs that run before and after the installation, and the automatic restart.
+- [ ] Installing from a copied folder, and with the single `.exe` on a computer without JustTheDriver.
+- [ ] Dropping a package on the window from Explorer.
+- [ ] Safe Mode: the warning about the classic Control Panel, and the steps of "How to go back".
 - [ ] **Help wanted:** Windows 10.
 - [ ] **Help wanted:** laptops, with one and with two graphics cards.
 - [ ] **Help wanted:** other GeForce series, and a computer with a Studio driver.
@@ -29,8 +33,13 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [ ] An empty `HKLM\SOFTWARE\JustTheDriver` key stays after an installation.
 - [ ] Confirm the exit codes of the NVIDIA installer. We take 1 as "a restart is needed".
 
+- [ ] An unattended installation ends with exit code 0 when the NVIDIA installer reports an error but the driver is active. Decide if scripts need a different code.
+
 ## 3. Quality
 
+- [ ] Pictures of the window in the README, without NVIDIA images or personal data.
+- [ ] Check the dependencies for known vulnerabilities and update them automatically.
+- [ ] Pin the GitHub Actions to exact commits.
 - [ ] **Help wanted:** use the whole window with Narrator or another screen reader.
 - [ ] Small screens: 1366×768 with 150 % scaling.
 - [ ] Scan the programs with an antivirus and report false positives.
@@ -38,6 +47,9 @@ Installing changes the driver of the computer. Create a restore point first and 
 ## 4. First release
 
 - [ ] Workflow that builds both programs in GitHub Actions and publishes them with their SHA-256 and a proof of origin.
+- [ ] Build without the folders of the computer that compiles: today the programs contain its user path.
+- [ ] Changelog and release notes: what is tested, what is not and how to undo it.
+- [ ] See the notice of a new version of JustTheDriver, which needs a first release.
 - [ ] Sign the programs, and explain the SmartScreen warning until then.
 - [ ] Publish in winget and Scoop.
 
