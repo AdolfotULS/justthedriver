@@ -87,8 +87,18 @@ function Open-Window($File) {
     $process = Start-Process $File -PassThru
     $handle = Wait-Until { $process.Refresh(); if ($process.HasExited) { throw 'the program closed' }; if ($process.MainWindowHandle -ne 0) { $process.MainWindowHandle } } 'the window opens'
     $window = [Windows.Automation.AutomationElement]::FromHandle($handle)
-    $null = Wait-Until { Find-Control $window 'Next' } 'the window has its controls'
+    try { $null = Wait-Until { Find-Control $window 'Next' } 'the window has its controls' 30 }
+    catch {
+        Show-Controls $window | Out-Host
+        throw
+    }
     [pscustomobject]@{ Process = $process; Handle = $handle; Window = $window }
+}
+
+function Show-Controls($Window) {
+    $Window.FindAll([Windows.Automation.TreeScope]::Subtree, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
+        "  $($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.ClassName) $($_.Current.FrameworkId)"
+    }
 }
 
 function Find-Control($Window, $Name) {
