@@ -13,7 +13,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class Screen150 {
+public static class SmallScreen {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct DEVMODE {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
@@ -32,6 +32,16 @@ public static class Screen150 {
     [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr size);
     [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr memory);
     [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool GetWorkArea(uint action, int value, ref RECT area, uint flags);
+
+    // Without the taskbar: left, top, right and bottom.
+    public static int[] Free() {
+        var area = new RECT();
+        GetWorkArea(0x30, 0, ref area, 0);
+        return new[] { area.Left, area.Top, area.Right, area.Bottom };
+    }
 
     public static void SeePixels() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
 
@@ -74,7 +84,7 @@ function Wait-Until([scriptblock] $Condition, $Text, $Seconds = 60) {
 }
 
 function Save-Picture($Name) {
-    $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $area = [Windows.Forms.SystemInformation]::VirtualScreen
     $picture = New-Object Drawing.Bitmap $area.Width, $area.Height
     $drawing = [Drawing.Graphics]::FromImage($picture)
     $drawing.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
@@ -122,22 +132,39 @@ function Close-Window($Opened) {
     Assert ($Opened.Process.WaitForExit(20000)) 'the window closes'
 }
 
-[Screen150]::SeePixels()
+[SmallScreen]::SeePixels()
 $Pictures = (New-Item -ItemType Directory -Force $Pictures).FullName
 trap { Save-Picture 'failure'; break }
 
-Write-Output "screen change: $([Screen150]::Resize(1366, 768)), scale change: $([Screen150]::Scale(2))"
+# Windows decides the largest scale of each resolution: 1366x768 does not reach 150 % here. The others leave
+# even less room than that.
+$smallest = [double]::MaxValue
+foreach ($size in @(1366, 768), @(800, 600), @(640, 480)) {
+    $width, $height = $size
+    if ([SmallScreen]::Resize($width, $height) -ne 0) {
+        Write-Output "no mode of ${width}x$height"
+        continue
+    }
+    $null = [SmallScreen]::Scale(2)
+    Start-Sleep 3
+    $opened = Open-Window $Program
+    $free = [SmallScreen]::Free()
+    $place = $opened.Window.Current.BoundingRectangle
+    $scale = [SmallScreen]::GetDpiForWindow($opened.Handle) / 96
+    Write-Output "${width}x$height at $($scale * 100) %: free $($free -join ','), window $place"
+    Save-Picture "screen-${width}x$height"
+    Assert ($place.Left -ge $free[0] -and $place.Top -ge $free[1] -and $place.Right -le $free[2] -and $place.Bottom -le $free[3]) 'the window fits above the taskbar'
+    $next = (Find-Control $opened.Window 'Next').Current.BoundingRectangle
+    Assert ($next.Bottom -le $place.Bottom -and $next.Right -le $place.Right) 'the Next button is inside the window'
+    $smallest = [Math]::Min($smallest, ($free[3] - $free[1]) / $scale)
+    Close-Window $opened
+}
+# 768 pixels without a taskbar of 48 points.
+Assert ($smallest -le 768 / 1.5 - 48) 'there was no more room than with 1366x768 at 150 %'
+
+$null = [SmallScreen]::Resize(1366, 768)
 Start-Sleep 3
 $opened = Open-Window $Program
-$free = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$place = $opened.Window.Current.BoundingRectangle
-Write-Output "free $free, window $place, dpi $([Screen150]::GetDpiForWindow($opened.Handle))"
-Save-Picture 'small-screen'
-Assert ($free.Width -eq 1366 -and [Screen150]::GetDpiForWindow($opened.Handle) -eq 144) 'the screen is 1366 pixels wide at 150 %'
-Assert ($place.Top -ge $free.Top -and $place.Bottom -le $free.Bottom -and $place.Right -le $free.Right) 'the window fits above the taskbar'
-$next = (Find-Control $opened.Window 'Next').Current.BoundingRectangle
-Assert ($next.Bottom -le $place.Bottom) 'the Next button is inside the window'
-
 $reached = $opened.Window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
 $controls = $reached | Where-Object { $_.Current.IsKeyboardFocusable }
 $controls | ForEach-Object { Write-Output "  $($_.Current.ControlType.ProgrammaticName): $($_.Current.Name)" }
@@ -145,7 +172,7 @@ Assert ($controls.Count -gt 5 -and -not ($controls | Where-Object { -not $_.Curr
 
 $package = Join-Path $env:TEMP 'dropped package.exe'
 Set-Content $package 'not a package'
-[Screen150]::Drop($opened.Handle, $package)
+[SmallScreen]::Drop($opened.Handle, $package)
 $null = Wait-Until {
     $opened.Window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | Where-Object {
         $pattern = $null
