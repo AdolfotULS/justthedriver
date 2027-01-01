@@ -2,8 +2,14 @@
 
 Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official driver, leaves out the NVIDIA App, the telemetry client and the extras, and installs it.
 
+<p>
+  <img src="docs/images/driver.png" width="32%" alt="First page: the card, the installed driver, and the choice between the best driver, another version or a file on disk">
+  <img src="docs/images/components.png" width="32%" alt="Second page: the list of components, with only the display driver, HDMI audio and PhysX selected">
+  <img src="docs/images/tweaks.png" width="32%" alt="Fourth page: the installation tweaks, each with a short explanation">
+</p>
+
 - **Choose the driver:** Game Ready or Studio, the latest version or an older one, or a package that you already have.
-- **Choose the components:** each one has an explanation, and selecting one adds what it needs.
+- **Choose the components:** each one has an explanation, and selecting one adds what it needs. If you want the NVIDIA App, one box installs it with its parts.
 - **Install without questions:** from the window, from the command line or with a single `.exe` for your other computers.
 - **Keep the original signature:** the driver files are not modified unless you choose an option that [changes the driver](docs/reference.md#options-that-change-the-driver).
 - **Undo it:** the program stores the previous values of the system tweaks and can restore them.
@@ -16,7 +22,7 @@ JustTheDriver is free and open source, and it needs help from people with other 
 
 | Tested | Not tested yet |
 |---|---|
-| Preparing Game Ready 621.47, Studio 621.47 and 546.65, the oldest version of the list | Changing to another version, and installing a complete driver |
+| Preparing Game Ready 621.47, with and without the NVIDIA App, Studio 621.47 and 546.65, the oldest version of the list | Changing to another version, and installing a complete driver or the NVIDIA App |
 | Unattended installation of the trimmed 621.47 over the same version, with the driver working after a restart | Installation with the NVIDIA window, and a clean installation |
 | Building the single `.exe` and installing with `-y` on the same computer | Installing with that `.exe` on another computer, or from a copied folder |
 | Signing a modified driver, without installing it | Installing a modified driver |
@@ -28,11 +34,48 @@ JustTheDriver is free and open source, and it needs help from people with other 
 
 On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
 
-[ROADMAP.md](ROADMAP.md) has the pending work.
+[ROADMAP.md](ROADMAP.md) has the pending work, and [CHANGELOG.md](CHANGELOG.md) what changes in each version.
 
 ## Get started
 
-There are no releases yet, so you have to build it. You need 64-bit Windows 10 or 11, an NVIDIA card, about 5 GB of free space and [Rust](https://rustup.rs).
+You need 64-bit Windows 10 or 11, an NVIDIA card and about 5 GB of free space.
+
+1. Download `JustTheDriver.exe` from the [releases](https://github.com/AdolfotULS/justthedriver/releases). If there is none yet, [build it](#build-it-yourself).
+2. [Check the download](#check-the-download).
+3. Open it and follow the five steps: version, components, preparation, tweaks and installation.
+
+Save your work and create a restore point first. The screen can flicker or go black for some seconds while the driver is replaced. [How to go back](docs/reference.md#how-to-go-back) explains how to undo each change.
+
+To install from the command line without any questions, which accepts the NVIDIA license:
+
+```powershell
+.\justthedriver-cli build --unattended --out driver
+.\justthedriver-cli install driver
+```
+
+[docs/reference.md](docs/reference.md) describes every option, what each one changes and the known limits.
+
+## Check the download
+
+The programs are not signed with a paid certificate, so Windows does not know who made them. SmartScreen can say "Windows protected your PC", and the administrator prompt says "Unknown publisher". That warning means that the file is new or not common. It does not say that it is safe or dangerous, so check it yourself:
+
+1. Compare the result of this command with the line of `SHA256SUMS.txt` in the same release:
+
+   ```powershell
+   Get-FileHash .\JustTheDriver.exe
+   ```
+
+2. With the [GitHub command line](https://cli.github.com), check that GitHub built that file from the code of this repository:
+
+   ```powershell
+   gh attestation verify .\JustTheDriver.exe --repo AdolfotULS/justthedriver
+   ```
+
+If both are correct, select "More info" and "Run anyway". If one is not, delete the file and [tell us](SECURITY.md). Do not turn SmartScreen or your antivirus off.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs) with the Microsoft C++ build tools.
 
 ```powershell
 git clone https://github.com/AdolfotULS/justthedriver
@@ -40,18 +83,7 @@ cd justthedriver
 cargo build --release
 ```
 
-Open `target\release\JustTheDriver.exe` and follow the five steps: version, components, preparation, tweaks and installation.
-
-Save your work and create a restore point first. The screen can flicker or go black for some seconds while the driver is replaced. [How to go back](docs/reference.md#how-to-go-back) explains how to undo each change.
-
-To install from the command line without any questions, which accepts the NVIDIA license:
-
-```powershell
-target\release\justthedriver-cli build --unattended --out driver
-target\release\justthedriver-cli install driver
-```
-
-[docs/reference.md](docs/reference.md) describes every option, what each one changes and the known limits.
+The programs are in `target\release`.
 
 ## How to help
 
