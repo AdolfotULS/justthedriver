@@ -1,6 +1,6 @@
 # JustTheDriver
 
-Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official driver, leaves out the NVIDIA App, the telemetry client and the extras, and installs it.
+Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official driver and installs only the components that you choose. By default it leaves out the NVIDIA App, the telemetry client and the extras, and you can add any of them.
 
 <p>
   <img src="docs/images/driver.png" width="32%" alt="First page: the card, the installed driver, and the choice between the best driver, another version or a file on disk">
@@ -9,7 +9,8 @@ Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official d
 </p>
 
 - **Choose the driver:** Game Ready or Studio, the latest version or an older one, or a package that you already have.
-- **Choose the components:** each one has an explanation, and selecting one adds what it needs. If you want the NVIDIA App, one box installs it with its parts.
+- **Choose the components:** each one has an explanation, and selecting one adds what it needs.
+- **Install the NVIDIA App, if you want it:** select "NVIDIA App" in the list of components and its parts are added. [What it brings](docs/reference.md#the-nvidia-app).
 - **Install without questions:** from the window, from the command line or with a single `.exe` for your other computers.
 - **Keep the original signature:** the driver files are not modified unless you choose an option that [changes the driver](docs/reference.md#options-that-change-the-driver).
 - **Undo it:** the program stores the previous values of the system tweaks and can restore them.
@@ -52,6 +53,8 @@ To install with `justthedriver-cli.exe` without any questions, which accepts the
 .\justthedriver-cli build --unattended --out driver
 .\justthedriver-cli install driver
 ```
+
+To install the NVIDIA App too, add `--keep nvidia-app` to the first command.
 
 [docs/reference.md](docs/reference.md) describes every option, what each one changes and the known limits.
 

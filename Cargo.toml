@@ -2,7 +2,7 @@
 name = "justthedriver"
 version = "0.2.0"
 edition = "2024"
-description = "Downloads, trims and installs the official NVIDIA driver without the NVIDIA App or the extras"
+description = "Downloads, trims and installs the official NVIDIA driver with only the components that you choose"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/AdolfotULS/justthedriver"
 default-run = "JustTheDriver"

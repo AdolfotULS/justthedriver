@@ -29,7 +29,7 @@ use justthedriver::{
 
 const MAX_DRIVERS: u8 = 100;
 
-/// Prepares and installs the official NVIDIA driver without the NVIDIA App, telemetry or extras
+/// Prepares and installs the official NVIDIA driver with only the components that you choose
 #[derive(Parser)]
 #[command(name = "justthedriver-cli", version)]
 struct Cli {

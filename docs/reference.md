@@ -151,10 +151,21 @@ By default: the display driver, HDMI and DisplayPort audio, PhysX and the instal
 
 - `--keep control-panel-libraries` keeps `NvCpl`, which only contains libraries of the classic Control Panel and does not install it. The NVIDIA App needs it.
 - The classic Control Panel is not part of it, because NVIDIA no longer enables it on many cards. Select "Classic Control Panel", the second one of the list, or use `install --control-panel`.
-- `--keep nvidia-app`, or its box in the list, also installs the NVIDIA App of the package. It adds what the app needs: FrameView, NV Container, NV Backend, MessageBus, ShadowPlay, Virtual Audio, DLISR, the Control Panel libraries and the telemetry.
+- The NVIDIA App is left out. [You can add it](#the-nvidia-app).
 - On laptops, NV Platform Controllers is kept too. Without it, some of them stay in a low power mode.
 - If the graphics card has a USB-C port, use `--keep usb-c`.
 - Folders that the rules do not know are kept, unless you clear them or use `--remove-unknown`.
+
+## The NVIDIA App
+
+It is optional. The app comes inside the driver package, so it is not a separate download. To install it with the driver:
+
+- **In the window:** select "NVIDIA App" in the list of components. "All" selects it too.
+- **In the command line:** `justthedriver-cli build --keep nvidia-app`, and then `install` as usual.
+
+Selecting it adds what the app needs: FrameView, NV Container, NV Backend, MessageBus, ShadowPlay, Virtual Audio, DLISR, the Control Panel libraries and the telemetry. If you clear one of them in the window, the app is cleared too.
+
+Preparing a driver with the app was checked with 621.47. Installing it was not tested yet.
 
 ## What changes in the package
 
