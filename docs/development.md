@@ -24,6 +24,17 @@ cargo test signs_a_real_driver -- --ignored
 
 `reads_a_real_installer` works the same way: it extracts the installer in `JUSTTHEDRIVER_BUNDLE` and compares it with the folder in `JUSTTHEDRIVER_PACKAGE`.
 
+## Release
+
+`scripts/build-release.ps1` leaves both programs in `target\dist` with `SHA256SUMS.txt`. It removes the folders of the computer from them, and fails if one is left. For that reason the connections use the TLS of Windows: a library compiled from C would write its own folders.
+
+The "Release" workflow runs the same script, after every check of the CI, and adds a proof of origin:
+
+- **By hand**, from the Actions page, it only leaves the programs as an artifact of the run.
+- **With a tag** such as `v0.2.0`, it also publishes the version. The tag must be the version in `Cargo.toml`, and its notes must be in `docs/releases/<version>.md`.
+
+## Modules
+
 | Module | Responsibility |
 |---|---|
 | `gpu` | Detect the card and the Windows version |
