@@ -39,7 +39,7 @@ default = "remove"
 id = "frameview"
 name = "FrameView SDK"
 folders = ["FrameViewSDK"]
-description = "Measures performance for the NVIDIA App. Games do not need it."
+description = "Measures performance for the overlay of the NVIDIA App. Games do not need it."
 default = "remove"
 
 [[component]]
@@ -76,9 +76,9 @@ id = "nvidia-app"
 name = "NVIDIA App"
 group = "app"
 folders = ["NvApp"]
-description = "NVIDIA's program for settings, recording and updates. Selecting it adds the components it needs, including telemetry."
+description = "NVIDIA's program for settings, recording and updates. Selecting it adds the components it needs, including telemetry and ShadowPlay."
 default = "remove"
-requires = ["backend", "container", "control-panel-libraries", "dlisr", "message-bus", "shadowplay", "telemetry"]
+requires = ["backend", "container", "control-panel-libraries", "dlisr", "frameview", "message-bus", "shadowplay", "telemetry"]
 # The installer links to these legal texts even without the app.
 keep_files = ["NvApp/Unified_EULA/", "NvApp/PrivacyPolicy/", "NvApp/FunctionalConsent_"]
 

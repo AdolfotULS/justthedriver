@@ -34,6 +34,8 @@ pub struct Gpu {
     pub name: String,
     pub device_id: String,
     pub driver_version: Option<String>,
+    /// Whether the computer is a laptop. The name of older cards does not say it.
+    pub portable: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +54,7 @@ pub struct NvidiaDevice {
 
 impl Gpu {
     pub fn is_laptop(&self) -> bool {
-        is_laptop(&self.name)
+        self.portable || is_laptop(&self.name)
     }
 }
 
@@ -60,7 +62,7 @@ pub fn is_laptop(name: &str) -> bool {
     name.contains("Laptop") || name.contains("Max-Q")
 }
 
-/// Whether this computer is a laptop or a tablet. The name of older cards does not say it.
+/// Whether this computer is a laptop or a tablet.
 pub fn is_portable() -> bool {
     let role = unsafe { PowerDeterminePlatformRoleEx(POWER_PLATFORM_ROLE_V2) };
     [PlatformRoleMobile, PlatformRoleSlate].contains(&role)
@@ -123,6 +125,7 @@ pub fn has_studio_driver() -> Option<bool> {
 
 pub fn detect() -> Vec<Gpu> {
     let mut gpus = Vec::new();
+    let portable = is_portable();
     for_each_device(DIGCF_PRESENT, &GUID_DEVCLASS_DISPLAY, |property| {
         let hardware_ids = property(&DEVPKEY_Device_HardwareIds);
         if let Some(device_id) = hardware_ids.as_deref().and_then(nvidia_device_id) {
@@ -132,6 +135,7 @@ pub fn detect() -> Vec<Gpu> {
                 driver_version: property(&DEVPKEY_Device_DriverVersion)
                     .as_deref()
                     .and_then(nvidia_version),
+                portable,
             });
         }
     });

@@ -154,6 +154,32 @@ impl Rules {
         Ok(())
     }
 
+    /// Names of everything that a component brings with it.
+    pub fn needs(&self, component: &Component) -> Vec<&str> {
+        let Ok(selection) = self.select(Profile::Minimum, std::slice::from_ref(&component.id), &[])
+        else {
+            return Vec::new();
+        };
+        self.components
+            .iter()
+            .filter(|other| {
+                selection.keeps(other)
+                    && other.default != Policy::Required
+                    && other.id != component.id
+            })
+            .map(|other| other.name.as_str())
+            .collect()
+    }
+
+    /// What a component does and what it needs.
+    pub fn explain(&self, component: &Component) -> String {
+        let needs = self.needs(component);
+        if needs.is_empty() {
+            return component.description.clone();
+        }
+        format!("{}\n\nNeeds: {}.", component.description, needs.join(", "))
+    }
+
     pub fn component_of(&self, folder: &str) -> Option<&Component> {
         self.components.iter().find(|component| {
             component
@@ -276,12 +302,33 @@ mod tests {
     }
 
     #[test]
+    fn explains_what_a_component_needs() {
+        let rules = Rules::embedded().unwrap();
+        let explain = |id| rules.explain(rules.find(id).unwrap());
+        assert!(!explain("physx").contains("Needs"));
+        assert!(explain("telemetry").ends_with("\n\nNeeds: NV Container."));
+        // Also what its parts need.
+        assert!(explain("nvidia-app").contains("Virtual Audio"));
+    }
+
+    #[test]
     fn keeping_a_component_keeps_its_dependencies() {
         let rules = Rules::embedded().unwrap();
         let selection = rules
             .select(Profile::Recommended, &ids(&["nvidia-app"]), &[])
             .unwrap();
-        for folder in ["NvContainer", "NvTelemetry", "NvVAD", "NvDLISR", "NvCpl"] {
+        for folder in [
+            "FrameViewSDK",
+            "NvApp",
+            "NvApp.MessageBus",
+            "NvBackend",
+            "NvContainer",
+            "NvCpl",
+            "NvDLISR",
+            "NvTelemetry",
+            "NvVAD",
+            "ShadowPlay",
+        ] {
             assert!(!selection.removes(folder), "{folder}");
         }
     }

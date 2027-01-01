@@ -48,6 +48,8 @@ const NO_RESTART: &str = "-n";
 const RESTART_NEEDED: u32 = 1;
 pub const SAFE_MODE: &str = "Windows is in Safe Mode, where the classic Control Panel cannot be \
      installed. Clear it, or restart Windows normally.";
+pub const SAFE_MODE_APP: &str = "NVIDIA skips some parts of its app in Safe Mode. Restart Windows \
+     normally to install all of it.";
 
 /// How an installation that left the driver active ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,9 +166,10 @@ fn without_windows_update<T>(
     } else {
         Err(anyhow!("this needs administrator rights"))
     };
-    if let Err(error) = &block {
-        report(format!("Windows Update is not blocked: {error:#}"));
-    }
+    report(match &block {
+        Ok(_) => "Windows Update does not install graphics drivers meanwhile.".into(),
+        Err(error) => format!("Windows Update is not blocked: {error:#}"),
+    });
     IS_BLOCKING.store(block.is_ok(), Ordering::Relaxed);
     let installed = install();
     IS_BLOCKING.store(false, Ordering::Relaxed);
@@ -468,6 +471,7 @@ mod tests {
                 name: "Card".into(),
                 device_id: card.into(),
                 driver_version: None,
+                portable: false,
             };
             check_support(&prepared, choices, &[gpu]).is_ok()
         };

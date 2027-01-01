@@ -69,6 +69,11 @@ pub fn is_installed() -> bool {
     program().is_ok_and(|program| program.is_file())
 }
 
+/// Whether there is an installed copy that is not the one in use.
+pub fn has_another_copy() -> bool {
+    is_installed() && crate::program().ok() != program().ok()
+}
+
 pub fn install() -> Result<()> {
     let program = program()?;
     let current = crate::program()?;
