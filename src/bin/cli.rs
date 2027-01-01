@@ -208,6 +208,8 @@ fn main() -> ExitCode {
     if let Some(code) = bundle::run() {
         return code;
     }
+    // Who needs the lock asks for it again and gets the error.
+    let _ = justthedriver::program();
     match run(Cli::parse().command) {
         Ok(outcome) => outcome.exit_code().into(),
         Err(error) => {

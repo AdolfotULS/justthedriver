@@ -31,6 +31,7 @@ use windows_sys::{
 
 use crate::{
     choices::Choices,
+    folders,
     gpu::{self, Gpu},
     inf,
     registry::Root,
@@ -128,6 +129,14 @@ pub struct Turn(HANDLE);
 
 impl Turn {
     pub fn take() -> Option<Self> {
+        // Each test runs in its own thread and must not wait for the others.
+        if cfg!(test) {
+            let thread = std::thread::current().id();
+            return Self::named(&format!(
+                "JustTheDriver-test-{}-{thread:?}",
+                std::process::id()
+            ));
+        }
         Self::named(r"Global\JustTheDriver-installation")
     }
 
@@ -234,9 +243,9 @@ fn install_driver(
     if driver.modifies() {
         report("Modifying and signing the driver…".into());
     }
-    let installed = prepared.modify_driver(driver).and_then(|catalog| {
-        if let Some(catalog) = catalog {
-            resign::trust(&Root::machine(), &catalog)?;
+    let installed = prepared.modify_driver(driver).and_then(|signed| {
+        if let Some(signed) = signed {
+            resign::trust(&Root::machine(), &signed)?;
         }
         run_installer(&prepared.directory, choices, report)
     });
@@ -275,8 +284,7 @@ pub fn is_safe_mode() -> bool {
 }
 
 fn system_program(name: &str) -> Result<PathBuf> {
-    let system = std::env::var_os("SystemRoot").context("missing variable SystemRoot")?;
-    Ok(Path::new(&system).join("System32").join(name))
+    Ok(folders::system()?.join(name))
 }
 
 pub fn is_administrator() -> bool {

@@ -8,6 +8,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::ExitCode,
+    time::SystemTime,
 };
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -29,6 +30,7 @@ use crate::{
     archive::{self, Embedded, Package},
     choices::Choices,
     console::{self, Ask},
+    folders,
     install::{self, BUSY, Outcome, Turn},
     progress::Progress,
     slim::Prepared,
@@ -65,7 +67,7 @@ pub fn file_name(prepared: &Prepared) -> Result<String> {
 
 /// Joins the running program with a folder that already has its choices saved.
 pub fn build(prepared: &Prepared, target: &Path, progress: &Progress) -> Result<()> {
-    let program = std::env::current_exe()?;
+    let program = crate::program()?;
     build_with(&program, &prepared.directory, target, progress)
 }
 
@@ -79,6 +81,7 @@ fn build_with(program: &Path, folder: &Path, target: &Path, progress: &Progress)
     let files = storage::list_files(folder)?;
     let bytes: u64 = files.iter().map(|(_, size)| size).sum();
     // The compressed size is not known yet, but it is never larger than this.
+    storage::remove_stale(parent, SystemTime::now());
     storage::ensure_space(parent, bytes.min(MAX_BYTES))?;
 
     let mut output = tempfile::Builder::new()
@@ -269,8 +272,7 @@ fn install_bundle(program: &Path, description: &Description, yes: bool) -> Resul
     }
     // Only administrators can change this place, unlike the temporary folders. With a fixed name,
     // the next run deletes what was left if someone closed the console.
-    let programs = std::env::var_os("ProgramFiles").context("missing variable ProgramFiles")?;
-    let place = Path::new(&programs).join("JustTheDriver-setup");
+    let place = folders::program_files()?.join("JustTheDriver-setup");
     let old = place.with_extension("old");
     if old.exists() {
         fs::remove_dir_all(&old)?;

@@ -1,6 +1,10 @@
 use std::{
-    collections::BTreeSet, os::windows::process::CommandExt, path::PathBuf, process::Command,
-    thread, time::Duration,
+    collections::BTreeSet,
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::Command,
+    thread,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -8,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, GetActiveProcessorCount};
 
 use crate::{
+    folders,
     gpu::{self, DeviceKind, NvidiaDevice},
     registry::{Root, Value},
 };
@@ -126,10 +131,11 @@ pub fn apply(root: &Root, tweaks: &BTreeSet<Tweak>, interrupts: &Interrupts) -> 
     changes.extend(interrupt_changes(interrupts, &devices));
     let mut changed = apply_changes(root, changes)?;
     if tweaks.contains(&Tweak::DisableAnsel) {
+        let tool = ansel_tool(root)?;
         let mut journal = load(root)?;
         journal.ansel = true;
         save(root, &journal)?;
-        set_ansel(root, false)?;
+        set_ansel(&tool, false)?;
         changed = true;
     }
     Ok(changed)
@@ -157,7 +163,7 @@ pub fn undo(root: &Root) -> Result<()> {
         restored.is_err()
     });
     if journal.ansel {
-        match set_ansel(root, true) {
+        match ansel_tool(root).and_then(|tool| set_ansel(&tool, true)) {
             Ok(()) => journal.ansel = false,
             Err(error) => problems.push(format!("{error:#}")),
         }
@@ -295,15 +301,18 @@ fn save(root: &Root, journal: &Journal) -> Result<()> {
 fn driver_folder(root: &Root) -> Option<PathBuf> {
     let image = root.read(DRIVER_SERVICE, "ImagePath").ok()??.as_text()?;
     let relative = image.strip_prefix(r"\SystemRoot\").unwrap_or(&image);
-    let path = PathBuf::from(std::env::var_os("SystemRoot")?).join(relative);
+    let path = folders::windows().ok()?.join(relative);
     Some(path.parent()?.to_owned())
 }
 
-fn set_ansel(root: &Root, enabled: bool) -> Result<()> {
-    let tool = driver_folder(root)
+fn ansel_tool(root: &Root) -> Result<PathBuf> {
+    driver_folder(root)
         .map(|folder| folder.join(r"NvCamera\NvCameraEnable.exe"))
         .filter(|tool| tool.is_file())
-        .context("this driver does not include the tool that changes Ansel")?;
+        .context("this driver does not include the tool that changes Ansel")
+}
+
+fn set_ansel(tool: &Path, enabled: bool) -> Result<()> {
     let mut process = Command::new(tool)
         .arg(if enabled { "on" } else { "off" })
         .creation_flags(CREATE_NO_WINDOW)
@@ -388,6 +397,14 @@ mod tests {
         assert!(!shows_dlss_indicator(root));
         let left = load(root).unwrap();
         assert!(left.ansel && left.entries.is_empty());
+    }
+
+    #[test]
+    fn a_driver_without_ansel_leaves_nothing_to_undo() {
+        let hive = Hive::default();
+        let tweaks = [Tweak::DisableAnsel].into();
+        assert!(apply(&hive.root, &tweaks, &Interrupts::default()).is_err());
+        assert!(!can_undo(&hive.root));
     }
 
     #[test]

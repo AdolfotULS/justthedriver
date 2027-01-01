@@ -2,6 +2,7 @@ use std::{
     fs::{self, File},
     path::{Path, PathBuf},
     ptr::null_mut,
+    time::{Duration, SystemTime},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -29,6 +30,7 @@ pub fn copy_folder(source: &Path, target: &Path, progress: &Progress) -> Result<
     fs::create_dir_all(parent)?;
     let files = list_files(&source)?;
     let bytes = files.iter().map(|(_, size)| size).sum();
+    remove_stale(parent, SystemTime::now());
     ensure_space(parent, bytes)?;
 
     let staging = tempfile::Builder::new()
@@ -84,6 +86,28 @@ pub fn list_files(folder: &Path) -> Result<Vec<(PathBuf, u64)>> {
     }
     files.sort();
     Ok(files)
+}
+
+/// Start of the names of the files and folders that are not finished yet.
+const UNFINISHED: &str = ".justthedriver-";
+/// Another copy of the program may still be working on a newer one.
+const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Deletes what was left by a program that was closed or a computer that turned off. Each one can
+/// take gigabytes, and nobody else would delete it.
+pub fn remove_stale(folder: &Path, now: SystemTime) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let is_unfinished = name.to_string_lossy().starts_with(UNFINISHED);
+        let is_old = entry
+            .metadata()
+            .and_then(|data| data.modified())
+            .is_ok_and(|changed| now.duration_since(changed).is_ok_and(|age| age > STALE));
+        if is_unfinished && is_old {
+            let path = entry.path();
+            let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
+        }
+    }
 }
 
 /// Fails before writing if the files would not fit. The folder must exist.
@@ -146,6 +170,25 @@ mod tests {
         progress.cancel();
         assert!(copy_folder(&source, &output.join("copy"), &progress).is_err());
         assert_eq!(fs::read_dir(&output).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn deletes_only_its_old_unfinished_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = folder.path();
+        fs::create_dir_all(place.join(".justthedriver-a/b")).unwrap();
+        for name in [
+            ".justthedriver-a/b/c",
+            ".justthedriver-download-d",
+            ".download-other",
+        ] {
+            fs::write(place.join(name), "").unwrap();
+        }
+        let left = || fs::read_dir(place).unwrap().count();
+        remove_stale(place, SystemTime::now());
+        assert_eq!(left(), 3);
+        remove_stale(place, SystemTime::now() + STALE * 2);
+        assert!(left() == 1 && place.join(".download-other").is_file());
     }
 
     #[test]

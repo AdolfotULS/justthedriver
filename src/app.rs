@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     process::Command,
     sync::{
@@ -11,14 +12,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use eframe::{
     CreationContext, NativeOptions,
     egui::{
         self, Align, Align2, Button, Checkbox, Color32, ComboBox, Context, CornerRadius, FontData,
         FontDefinitions, FontFamily, FontId, Frame, Grid, IconData, Layout, Margin, Modal, Panel,
         PopupCloseBehavior, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind,
-        TextEdit, TextWrapMode, Theme, Ui, ViewportBuilder, ViewportCommand, pos2, vec2,
+        TextEdit, TextWrapMode, Theme, Ui, ViewportBuilder, ViewportCommand, accesskit::Live, pos2,
+        vec2,
     },
     egui_wgpu::{WgpuSetup, WgpuSetupCreateNew},
 };
@@ -37,10 +39,11 @@ use crate::{
     catalog::{Catalog, Driver, Product, REPOSITORY},
     choices::Choices,
     components::{Policy, Profile, Rules},
-    drop,
+    console, drop, folders,
     gpu::{self, Gpu},
     inf::{self, Hardware, Model},
-    install, machine,
+    install,
+    machine::{self, Updates},
     manifest::InstallerOptions,
     programs::Programs,
     progress::Progress,
@@ -67,6 +70,7 @@ const UNKNOWN_INFO: &str = "This part of the package is new and JustTheDriver do
 const UNKNOWN_FOUND: &str = "This driver has parts that JustTheDriver does not know. They are at the \
      end of the list, selected. Clear the ones you do not want and press Next.";
 
+const DAILY_CHECK: &str = "New drivers are checked once a day.";
 const SIGNATURE_WARNING: &str = "This change breaks the Microsoft signature. The driver is signed \
      on this computer, and Windows will trust a certificate created only for it. Some games with \
      anti-cheat may reject it.";
@@ -359,6 +363,11 @@ fn program_folder() -> Result<PathBuf> {
 }
 
 impl eframe::App for App {
+    /// Runs also while the window is minimized or covered, when `ui` does not.
+    fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        self.tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         self.show(ui);
     }
@@ -372,7 +381,14 @@ impl App {
             .select(Profile::Recommended, &[], &[])?
             .ids()
             .collect();
-        let previous = Choices::load(&folder).ok().flatten();
+        let (previous, problem) = match Choices::load(&folder) {
+            Ok(previous) => (previous, None),
+            Err(error) => (
+                None,
+                Some(format!("The previous settings cannot be used: {error:#}")),
+            ),
+        };
+        let updates = Updates::read(&Root::machine());
         let (sender, receiver) = channel();
         let mut app = Self {
             page: Page::Driver,
@@ -382,7 +398,7 @@ impl App {
             sender,
             receiver,
             origin: Origin::Best,
-            studio: false,
+            studio: updates == Updates::Studio,
             show_all: false,
             card: None,
             products: None,
@@ -415,10 +431,10 @@ impl App {
             can_undo: tweaks::can_undo(&Root::machine()),
             can_distrust: resign::has_trusted(&Root::machine()),
             installed: machine::is_installed(),
-            updates: machine::checks_updates(),
+            updates: updates != Updates::Off,
             log: Vec::new(),
             error: None,
-            notice: None,
+            notice: problem,
             closing: false,
         };
         app.set_tweak(Tweak::DlssIndicator, app.dlss_indicator);
@@ -597,6 +613,7 @@ impl App {
                     self.can_undo = tweaks::can_undo(&Root::machine());
                     self.can_distrust = resign::has_trusted(&Root::machine());
                     self.dlss_indicator = tweaks::shows_dlss_indicator(&Root::machine());
+                    self.restart_pending = install::restart_pending();
                     self.page = Page::Finished;
                 }
             }
@@ -619,10 +636,13 @@ impl App {
         }
     }
 
+    fn tick(&mut self, ctx: &Context) {
+        self.receive(ctx);
+        self.guard_close(ctx);
+    }
+
     fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        self.receive(&ctx);
-        self.guard_close(&ctx);
         header(ui, self.title());
         Panel::bottom("footer")
             .exact_size(60.0)
@@ -641,11 +661,11 @@ impl App {
             )
             .show(ui, |ui| {
                 if let Some(error) = &self.error {
-                    ui.colored_label(RED, error);
+                    announce(&ui.colored_label(RED, error), Live::Assertive);
                     ui.add_space(6.0);
                 }
                 if let Some(notice) = &self.notice {
-                    ui.label(notice);
+                    announce(&ui.label(notice), Live::Polite);
                     ui.add_space(6.0);
                 }
                 match self.page {
@@ -684,7 +704,7 @@ impl App {
             Align2::CENTER_CENTER,
             "Trademarks belong to\ntheir respective owners",
             FontId::proportional(11.0),
-            Color32::from_gray(118),
+            GRAY,
         );
         let back = match self.page {
             Page::Components => Some(Page::Driver),
@@ -789,7 +809,8 @@ impl App {
         let unknown = self.unknown.clone();
         let progress = self.progress.clone();
         self.run_in_background(ctx, move |sender| {
-            let result = prepare_package(source, &folder, &rules, &kept, &unknown, &progress);
+            let result =
+                finish(|| prepare_package(source, &folder, &rules, &kept, &unknown, &progress));
             let _ = sender.send(Message::Prepared(result));
         });
     }
@@ -809,7 +830,8 @@ impl App {
         self.page = Page::Saving;
         let progress = self.progress.clone();
         self.run_in_background(ctx, move |sender| {
-            let _ = sender.send(Message::Saved(work(&prepared, &progress)));
+            let result = finish(|| work(&prepared, &progress));
+            let _ = sender.send(Message::Saved(result));
         });
     }
 
@@ -827,8 +849,12 @@ impl App {
         let Some(prepared) = &self.prepared else {
             return;
         };
-        let _ = self.choices.save(&self.folder);
         self.log.clear();
+        if let Err(error) = self.choices.save(&self.folder) {
+            self.log.push(format!(
+                "These settings will not be offered next time: {error:#}"
+            ));
+        }
         self.page = Page::Installing;
         let prepared = prepared.clone();
         let choices = self.choices.clone();
@@ -838,7 +864,7 @@ impl App {
                 let _ = sender.send(Message::Log(line));
                 repaint.request_repaint();
             };
-            let result = install::install(&prepared, &choices, &report);
+            let result = finish(|| install::install(&prepared, &choices, &report));
             let _ = sender.send(Message::Installed(result.map(|_| ())));
         });
     }
@@ -888,6 +914,9 @@ impl App {
                 if studio.changed() {
                     self.drivers = None;
                     self.load_drivers(ctx);
+                    if self.updates {
+                        self.report(machine::enable_updates(self.studio), DAILY_CHECK);
+                    }
                 }
                 self.program_options(ui);
             });
@@ -1078,17 +1107,14 @@ impl App {
         };
         if ui.checkbox(&mut self.updates, text).changed() {
             if self.updates {
-                self.report(
-                    machine::enable_updates(self.studio),
-                    "New drivers are checked once a day.",
-                );
+                self.report(machine::enable_updates(self.studio), DAILY_CHECK);
             } else {
                 self.report(
                     machine::disable_updates(),
                     "New drivers are no longer checked.",
                 );
             }
-            self.updates = machine::checks_updates();
+            self.updates = Updates::read(&Root::machine()) != Updates::Off;
         }
         let root = Root::machine();
         ui.add_space(14.0);
@@ -1335,6 +1361,7 @@ impl App {
             {
                 self.error = Some(format!("{error:#}"));
             }
+            describe(&row, &component.description);
             if row.hovered() || row.has_focus() || row.contains_pointer() {
                 self.described = Some(component.id.clone());
             }
@@ -1343,6 +1370,7 @@ impl App {
                     !self.safe_mode,
                     Checkbox::new(&mut self.choices.control_panel, "Classic Control Panel"),
                 );
+                describe(&row, CONTROL_PANEL_INFO);
                 if row.hovered() || row.has_focus() {
                     self.described = Some(CONTROL_PANEL.into());
                 }
@@ -1353,6 +1381,7 @@ impl App {
         }
         for (folder, kept) in &mut self.unknown {
             let row = ui.checkbox(kept, folder);
+            describe(&row, UNKNOWN_INFO);
             if row.hovered() || row.has_focus() {
                 self.described = Some(format!("{UNKNOWN_FOLDER}{folder}"));
             }
@@ -1386,6 +1415,7 @@ impl App {
         Frame::new()
             .inner_margin(Margin::symmetric(32, 0))
             .show(ui, |ui| {
+                let name = state.phase.clone();
                 let phase = if speed > 0 && state.total > 0 {
                     format!("{}: {} MB/s", state.phase, speed / 1_000_000)
                 } else {
@@ -1393,7 +1423,7 @@ impl App {
                 };
                 ui.label(phase);
                 let fraction = state.done as f32 / state.total.max(1) as f32;
-                progress_bar(ui, fraction.clamp(0.0, 1.0));
+                progress_bar(ui, &name, fraction.clamp(0.0, 1.0));
                 let detail = self
                     .rules
                     .component_of(&state.detail)
@@ -1510,6 +1540,7 @@ impl App {
             ui,
             "JustTheDriver waits until each one ends. If the first one fails, nothing is installed.",
         );
+        let hidden = self.choices.check_text().err();
         if let Some(programs) = &mut self.choices.programs {
             indented(ui, |ui| {
                 Grid::new("programs").num_columns(2).show(ui, |ui| {
@@ -1525,7 +1556,7 @@ impl App {
                         ui.end_row();
                     }
                 });
-                if let Err(problem) = programs.check() {
+                if let Some(problem) = programs.check().err().or(hidden) {
                     ui.colored_label(RED, problem.to_string());
                 }
             });
@@ -1594,6 +1625,11 @@ impl App {
             ui.colored_label(RED, SIGNATURE_WARNING);
             ui.add_space(10.0);
         }
+        // They may come from "Use previous settings", without having seen each one.
+        for line in console::describe(&self.choices) {
+            ui.label(format!("• {line}"));
+        }
+        ui.add_space(10.0);
         ui.label("Save your work and close your games before you continue.");
         ui.add_space(16.0);
         ui.colored_label(
@@ -1650,7 +1686,7 @@ impl App {
     fn result_page(&self, ui: &mut Ui) {
         ui.add_space(10.0);
         for line in &self.log {
-            ui.label(line);
+            announce(&ui.label(line), Live::Polite);
             ui.add_space(4.0);
         }
         if self.page == Page::Installing {
@@ -1660,6 +1696,13 @@ impl App {
             });
         }
     }
+}
+
+/// The window waits for the result and cannot be closed meanwhile, so there is always one.
+fn finish<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        bail!("JustTheDriver failed because of a mistake of its own. Please report it")
+    })
 }
 
 fn prepare_package(
@@ -1690,17 +1733,23 @@ fn prepare_package(
     let name = file.file_stem().context("invalid package name")?;
     let output = folder.join(format!("{}-slim", name.to_string_lossy()));
     ensure!(!progress.is_cancelled(), "cancelled");
-    if output.exists() {
-        fs::remove_dir_all(&output)
-            .with_context(|| format!("could not replace {}", output.display()))?;
-    }
+    remove_previous(&output)?;
     slim::prepare(&package, &selection, &output, progress).map(Preparation::Ready)
+}
+
+/// Another copy of the program may be installing it.
+fn remove_previous(output: &Path) -> Result<()> {
+    if !output.exists() {
+        return Ok(());
+    }
+    let _turn = install::Turn::take().context(install::BUSY)?;
+    fs::remove_dir_all(output).with_context(|| format!("could not replace {}", output.display()))
 }
 
 /// Explorer opens it without the administrator rights of this program.
 fn open_in_explorer(target: &str) {
-    if let Some(system) = std::env::var_os("SystemRoot") {
-        let _ = Command::new(Path::new(&system).join("explorer.exe"))
+    if let Ok(windows) = folders::windows() {
+        let _ = Command::new(windows.join("explorer.exe"))
             .arg(target)
             .spawn();
     }
@@ -1708,8 +1757,8 @@ fn open_in_explorer(target: &str) {
 
 fn set_style(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
-    let windows = std::env::var_os("SystemRoot").unwrap_or_default();
-    if let Ok(font) = fs::read(Path::new(&windows).join(r"Fonts\segoeui.ttf")) {
+    let windows = folders::windows().unwrap_or_default();
+    if let Ok(font) = fs::read(windows.join(r"Fonts\segoeui.ttf")) {
         fonts
             .font_data
             .insert("Segoe UI".into(), Arc::new(FontData::from_owned(font)));
@@ -1780,8 +1829,22 @@ fn header(ui: &mut Ui, title: &str) {
             let area = ui.max_rect().expand2(vec2(18.0, 0.0));
             ui.painter()
                 .hline(area.x_range(), area.bottom() - 1.0, Stroke::new(1.0, LINE));
-            ui.horizontal_centered(|ui| ui.heading(title));
+            ui.horizontal_centered(|ui| announce(&ui.heading(title), Live::Polite));
         });
+}
+
+/// A screen reader says it when it appears or changes.
+fn announce(response: &Response, live: Live) {
+    response
+        .ctx
+        .accesskit_node_builder(response.id, |node| node.set_live(live));
+}
+
+/// What is shown in another place of the window while this control has the pointer or the focus.
+fn describe(response: &Response, text: &str) {
+    response
+        .ctx
+        .accesskit_node_builder(response.id, |node| node.set_description(text));
 }
 
 fn fact(ui: &mut Ui, name: &str, value: &str) {
@@ -1981,12 +2044,17 @@ fn separator(ui: &mut Ui, text: &str) {
     painter.hline(label.right() + 6.0..=area.right(), area.center().y, stroke);
 }
 
-fn progress_bar(ui: &mut Ui, fraction: f32) {
+fn progress_bar(ui: &mut Ui, name: &str, fraction: f32) {
     let (area, response) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::new(egui::Role::ProgressIndicator);
+        info.label = Some(name.to_owned());
         info.value = Some(f64::from(fraction));
         info
+    });
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_min_numeric_value(0.0);
+        node.set_max_numeric_value(1.0);
     });
     let painter = ui.painter();
     painter.rect_filled(area, 0.0, Color32::from_gray(230));
@@ -2059,6 +2127,7 @@ mod tests {
         app.can_distrust = false;
         app.installed = false;
         app.updates = false;
+        app.studio = false;
         app.studio_driver = Some(false);
         app.safe_mode = false;
         app.dlss_indicator = false;
@@ -2075,7 +2144,13 @@ mod tests {
                 set_style(ctx);
             })
             .wgpu_setup(software_rendering())
-            .build_ui_state(|ui, app: &mut App| app.show(ui), app);
+            .build_ui_state(
+                |ui, app: &mut App| {
+                    app.tick(ui.ctx());
+                    app.show(ui);
+                },
+                app,
+            );
         window.run_steps(3);
         window
     }
@@ -2187,6 +2262,131 @@ mod tests {
             name: inf::DEFAULT_NAME.into(),
         });
         assert!(app.unsupported_card(&other).is_none());
+    }
+
+    #[test]
+    fn a_hidden_window_does_not_close_during_an_installation() {
+        let folder = tempfile::tempdir().unwrap();
+        for (page, stays) in [
+            (Page::Installing, true),
+            (Page::Preparing, true),
+            (Page::Ready, false),
+        ] {
+            let mut app = app(folder.path());
+            app.page = page;
+            let mut input = egui::RawInput::default();
+            let window = input.viewports.entry(input.viewport_id).or_default();
+            window.events.push(egui::ViewportEvent::Close);
+            let output = Context::default().run_logic(&input, |ctx| {
+                eframe::App::logic(&mut app, ctx, &mut eframe::Frame::_new_kittest());
+            });
+            let cancelled = output
+                .viewport_commands
+                .values()
+                .flatten()
+                .any(|command| *command == ViewportCommand::CancelClose);
+            assert_eq!(cancelled, stays);
+            assert_eq!(app.progress.is_cancelled(), page == Page::Preparing);
+        }
+    }
+
+    #[test]
+    fn the_last_page_shows_the_programs_and_tweaks() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = app(folder.path());
+        app.page = Page::Ready;
+        app.prepared = Some(Arc::new(Prepared::sample("2783")));
+        app.use_previous(Choices {
+            tweaks: [Tweak::DisableHdcp].into(),
+            programs: Some(Programs {
+                before: r"C:\tools\clean.exe /all".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let window = window(app);
+        window.get_by_label(r"• Runs before installing: C:\tools\clean.exe /all");
+        window.get_by_label("• Tweak: disable-hdcp");
+    }
+
+    #[test]
+    fn screen_readers_hear_the_results_and_the_descriptions() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = app(folder.path());
+        app.page = Page::Components;
+        app.error = Some("it failed".into());
+        app.notice = Some("it is ready".into());
+        let mut window = window(app);
+        for (text, live) in [
+            ("it failed", Live::Assertive),
+            ("it is ready", Live::Polite),
+            ("Select Components", Live::Polite),
+        ] {
+            assert_eq!(window.get_by_label(text).accesskit_node().live(), live);
+        }
+        for component in &window.state().rules.components {
+            let row = window.get_by_label(&component.name);
+            let description = row.accesskit_node().description();
+            assert_eq!(description.as_ref(), Some(&component.description));
+        }
+        let app = window.state_mut();
+        app.page = Page::Preparing;
+        app.progress.start("Copying installer files", 100);
+        window.run_steps(2);
+        window.get_by_role_and_label(egui::Role::ProgressIndicator, "Copying installer files");
+    }
+
+    #[test]
+    fn the_small_texts_have_enough_contrast() {
+        let light = |color: Color32| {
+            let [red, green, blue, _] = egui::Rgba::from(color).to_array();
+            0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+        };
+        for (text, background) in [
+            (GRAY, FOOTER),
+            (GRAY, Color32::WHITE),
+            (RED, Color32::WHITE),
+        ] {
+            assert!(light(background) / light(text) >= 4.5, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_job_that_panics_still_has_a_result() {
+        assert_eq!(finish(|| Ok(1)).unwrap(), 1);
+        assert!(finish::<()>(|| panic!("expected by the test")).is_err());
+    }
+
+    #[test]
+    fn says_why_it_cannot_continue_or_use_the_settings() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join(crate::choices::FILE), "{").unwrap();
+        let mut app = app(folder.path());
+        assert!(app.notice.take().unwrap().contains("previous settings"));
+        app.page = Page::Tweaks;
+        app.expert = true;
+        app.choices.programs = Some(Programs {
+            before: format!(
+                "\"{}\" \u{202A}x",
+                std::env::current_exe().unwrap().display()
+            ),
+            ..Default::default()
+        });
+        let window = window(app);
+        assert!(!window.state().can_continue());
+        window.get_by_label("A command has characters that cannot be shown.");
+    }
+
+    #[test]
+    fn does_not_replace_a_folder_that_is_being_installed() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = folder.path().join("driver-slim");
+        fs::create_dir(&output).unwrap();
+        let turn = install::Turn::take().unwrap();
+        assert!(remove_previous(&output).is_err() && output.exists());
+        std::mem::drop(turn);
+        remove_previous(&output).unwrap();
+        assert!(!output.exists());
     }
 
     /// What Narrator reads and what the Tab key reaches.

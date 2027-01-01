@@ -56,10 +56,15 @@ $certificate = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(10))
 $result = Set-AuthenticodeSignature -LiteralPath $env:JUSTTHEDRIVER_CATALOG -Certificate $certificate -HashAlgorithm SHA256
 $rsa.Dispose()
 if (-not $result.SignerCertificate) { throw $result.StatusMessage }
+[Convert]::ToBase64String($certificate.RawData)
 ";
 
 const TRUST: &str = r"
-$signer = (Get-AuthenticodeSignature -LiteralPath $env:JUSTTHEDRIVER_CATALOG).SignerCertificate
+$data = [Convert]::FromBase64String($env:JUSTTHEDRIVER_CERTIFICATE)
+$signer = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (,$data)
+$found = (Get-AuthenticodeSignature -LiteralPath $env:JUSTTHEDRIVER_CATALOG).SignerCertificate
+if (-not $found -or $found.Thumbprint -ne $signer.Thumbprint) { throw 'another program changed the signature' }
+if ($env:JUSTTHEDRIVER_DRY_RUN) { exit 0 }
 foreach ($name in 'Root', 'TrustedPublisher') {
     $store = New-Object Security.Cryptography.X509Certificates.X509Store $name, 'LocalMachine'
     $store.Open('ReadWrite'); $store.Add($signer); $store.Close()
@@ -77,6 +82,13 @@ foreach ($name in 'Root', 'TrustedPublisher') {
 }
 ";
 
+/// A catalog signed on this computer, and the certificate that did it. Only this one may be trusted:
+/// another program could replace the file.
+pub struct Signed {
+    pub catalog: PathBuf,
+    certificate: String,
+}
+
 struct Member {
     name: String,
     hash: [u8; HASH_BYTES],
@@ -87,7 +99,7 @@ struct Member {
 ///
 /// `keep_original` leaves out the programs that carry their own signature, so Windows and the
 /// anti-cheats see the one from NVIDIA.
-pub fn rebuild(driver: &Path, catalog: &Path, keep_original: bool) -> Result<()> {
+pub fn rebuild(driver: &Path, catalog: &Path, keep_original: bool) -> Result<Signed> {
     let mut files = Vec::new();
     collect_files(driver, &mut files)?;
     files.retain(|path| {
@@ -99,15 +111,31 @@ pub fn rebuild(driver: &Path, catalog: &Path, keep_original: bool) -> Result<()>
     }
     let members = hash_files(&files)?;
     write_catalog(catalog, &members)?;
-    powershell::run(SIGN, &[("JUSTTHEDRIVER_CATALOG", catalog.as_os_str())])
-        .context("could not sign the modified driver")
+    let certificate = powershell::run(SIGN, &[("JUSTTHEDRIVER_CATALOG", catalog.as_os_str())])
+        .context("could not sign the modified driver")?;
+    Ok(Signed {
+        catalog: catalog.to_owned(),
+        certificate,
+    })
 }
 
-pub fn trust(root: &Root, catalog: &Path) -> Result<()> {
+pub fn trust(root: &Root, signed: &Signed) -> Result<()> {
     // Recorded first so the certificate can be removed even if a later step fails.
     root.write(PROGRAM_KEY, TRUSTED, &Value::dword(1))?;
-    powershell::run(TRUST, &[("JUSTTHEDRIVER_CATALOG", catalog.as_os_str())])
-        .context("Windows did not accept the signature of the modified driver")
+    add_certificate(signed, false)
+}
+
+fn add_certificate(signed: &Signed, dry_run: bool) -> Result<()> {
+    let mut values = vec![
+        ("JUSTTHEDRIVER_CATALOG", signed.catalog.as_os_str()),
+        ("JUSTTHEDRIVER_CERTIFICATE", OsStr::new(&signed.certificate)),
+    ];
+    if dry_run {
+        values.push(("JUSTTHEDRIVER_DRY_RUN", OsStr::new("1")));
+    }
+    powershell::run(TRUST, &values)
+        .context("Windows did not accept the signature of the modified driver")?;
+    Ok(())
 }
 
 pub fn has_trusted(root: &Root) -> bool {
@@ -418,6 +446,18 @@ pub mod testing {
 
         fs::write(&inf, "[Version]\r\nchanged").unwrap();
         assert!(!is_covered(&catalog, &inf));
+    }
+
+    #[test]
+    fn a_replaced_catalog_is_not_trusted() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("a.inf"), "[Version]\r\n").unwrap();
+        let sign = |name| rebuild(folder.path(), &folder.path().join(name), false).unwrap();
+        let (signed, other) = (sign("a.cat"), sign("b.cat"));
+        add_certificate(&signed, true).unwrap();
+        fs::copy(&other.catalog, &signed.catalog).unwrap();
+        let error = add_certificate(&signed, true).unwrap_err();
+        assert!(format!("{error:#}").contains("changed"), "{error:#}");
     }
 
     #[test]
