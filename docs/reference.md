@@ -23,7 +23,7 @@ The first page also offers:
 - **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list. If another copy is installed, the one that you opened can replace it from the same place, unless the installed one is newer.
 - **Notify me about new drivers:** installs the program, if it is not installed yet, and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
 
-`JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked.
+`JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked. `--uninstall --quiet` removes it in the same way, with the packages that it downloaded and prepared.
 
 "Show all versions" also lets you choose another card, for example to prepare a package for another computer. Before installing, the program warns you if the driver does not support your card.
 
@@ -37,7 +37,7 @@ They are applied after the installation and need a restart. The program stores t
 |---|---|
 | DLSS indicator | `ShowDlssIndicator` of NGXCore. It is selected if the indicator is already on, and clearing it turns it off |
 | Disable MPO | `OverlayTestMode` of DWM |
-| Disable Ansel | Runs `NvCameraEnable.exe off`, included in the driver |
+| Disable Ansel | Runs `NvCameraEnable.exe off`, included in the driver. If you change to a driver without that tool, undoing the tweaks leaves Ansel as it is |
 | Disable HDCP | `RMHdcpKeyglobZero` of the card |
 | Keep HDMI audio awake | Idle times of the NVIDIA audio device |
 | Message signaled interrupts (MSI) | `MSISupported` of the device |
@@ -151,10 +151,21 @@ By default: the display driver, HDMI and DisplayPort audio, PhysX and the instal
 
 - `--keep control-panel-libraries` keeps `NvCpl`, which only contains libraries of the classic Control Panel and does not install it. The NVIDIA App needs it.
 - The classic Control Panel is not part of it, because NVIDIA no longer enables it on many cards. Select "Classic Control Panel", the second one of the list, or use `install --control-panel`.
-- `--keep nvidia-app`, or its box in the list, also installs the NVIDIA App of the package. It adds what the app needs: FrameView, NV Container, NV Backend, MessageBus, ShadowPlay, Virtual Audio, DLISR, the Control Panel libraries and the telemetry.
+- The NVIDIA App is left out. [You can add it](#the-nvidia-app).
 - On laptops, NV Platform Controllers is kept too. Without it, some of them stay in a low power mode.
 - If the graphics card has a USB-C port, use `--keep usb-c`.
 - Folders that the rules do not know are kept, unless you clear them or use `--remove-unknown`.
+
+## The NVIDIA App
+
+It is optional. The app comes inside the driver package, so it is not a separate download. To install it with the driver:
+
+- **In the window:** select "NVIDIA App" in the list of components. "All" selects it too.
+- **In the command line:** `justthedriver-cli build --keep nvidia-app`, and then `install` as usual.
+
+Selecting it adds what the app needs: FrameView, NV Container, NV Backend, MessageBus, ShadowPlay, Virtual Audio, DLISR, the Control Panel libraries and the telemetry. If you clear one of them in the window, the app is cleared too.
+
+Preparing a driver with the app was checked with 621.47. Installing it was not tested yet.
 
 ## What changes in the package
 
@@ -166,7 +177,7 @@ By default: the display driver, HDMI and DisplayPort audio, PhysX and the instal
 
 - `NvTelemetry64.dll` is part of the display driver and always stays. The real effect of `EnableTelemetry=false` and `NvSupportTelemetry=0` is not confirmed yet.
 - The version lookup uses undocumented NVIDIA services that can change. If that happens, use a package on disk.
-- In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The window warns about it.
+- In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The program warns about it.
 - The classic Control Panel comes with the driver, but NVIDIA does not enable it on many cards. The program adds it with DISM and it appears the next time you sign in. It cannot be added in Safe Mode. On those cards, a clean installation removes the one you had, and NVIDIA no longer updates it.
 - The window is drawn by the processor, so that it stays open while the graphics driver is replaced.
 - An interrupted download starts again.

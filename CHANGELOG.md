@@ -29,4 +29,8 @@ First public version.
 - Unfinished files are deleted after a day, and the original files of a modified driver are recovered after a cut.
 - Screen readers announce the page, the progress and the errors, and read the explanation of each option.
 - The connections use the TLS and the trusted certificates of Windows.
-- The programs are built in GitHub Actions, with their SHA-256 and a proof of origin.
+- The programs are built in GitHub Actions, scanned with Microsoft Defender, with their SHA-256 and a proof of origin.
+- `--uninstall --quiet` uninstalls the program without questions.
+- "Undo applied tweaks" no longer fails every time when the current driver has no Ansel.
+- The command line also warns about the NVIDIA App in Safe Mode.
+- A cut while the choices are saved no longer damages them.

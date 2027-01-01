@@ -1,6 +1,6 @@
 # JustTheDriver
 
-Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official driver, leaves out the NVIDIA App, the telemetry client and the extras, and installs it.
+Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official driver and installs only the components that you choose. By default it leaves out the NVIDIA App, the telemetry client and the extras, and you can add any of them.
 
 <p>
   <img src="docs/images/driver.png" width="32%" alt="First page: the card, the installed driver, and the choice between the best driver, another version or a file on disk">
@@ -9,7 +9,8 @@ Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official d
 </p>
 
 - **Choose the driver:** Game Ready or Studio, the latest version or an older one, or a package that you already have.
-- **Choose the components:** each one has an explanation, and selecting one adds what it needs. If you want the NVIDIA App, one box installs it with its parts.
+- **Choose the components:** each one has an explanation, and selecting one adds what it needs.
+- **Install the NVIDIA App, if you want it:** select "NVIDIA App" in the list of components and its parts are added. [What it brings](docs/reference.md#the-nvidia-app).
 - **Install without questions:** from the window, from the command line or with a single `.exe` for your other computers.
 - **Keep the original signature:** the driver files are not modified unless you choose an option that [changes the driver](docs/reference.md#options-that-change-the-driver).
 - **Undo it:** the program stores the previous values of the system tweaks and can restore them.
@@ -28,9 +29,11 @@ JustTheDriver is free and open source, and it needs help from people with other 
 | Signing a modified driver, without installing it | Installing a modified driver |
 | Writing six of the tweaks and undoing them, comparing the registry | Their effect after restarting, and disabling Ansel |
 | Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
-| Installing and uninstalling the program, with its scheduled task | The notice of a new driver, and with a game open |
+| Installing and uninstalling the program, with its daily check | The notice of a new driver, and with a game open |
 | The controls of the main pages with only the keyboard, in automatic tests | Narrator |
-| | Windows 10, laptops, small screens and an antivirus scan |
+| The first page on small screens, down to 640×480, and dropping a file on it, on a test machine without an NVIDIA card | The other pages on a real small screen, and dropping a file from Explorer |
+| A scan of both programs with Microsoft Defender in each build | Other antivirus programs |
+| | Windows 10 and laptops |
 
 On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
 
@@ -52,6 +55,8 @@ To install with `justthedriver-cli.exe` without any questions, which accepts the
 .\justthedriver-cli build --unattended --out driver
 .\justthedriver-cli install driver
 ```
+
+To install the NVIDIA App too, add `--keep nvidia-app` to the first command.
 
 [docs/reference.md](docs/reference.md) describes every option, what each one changes and the known limits.
 

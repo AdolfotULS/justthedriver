@@ -33,6 +33,9 @@ pub fn install(prepared: &Prepared, choices: &Choices, ask: Ask) -> Result<Outco
     for line in describe(choices) {
         println!("  {line}");
     }
+    if install::skips_the_app(&prepared.directory, install::is_safe_mode()) {
+        println!("Warning: {}", install::SAFE_MODE_APP);
+    }
     if ask == Ask::Install {
         ensure!(confirm("Install it?"), "nothing was installed");
     } else if ask == Ask::Trust {

@@ -1,6 +1,6 @@
 name: Release
 
-# By hand it only leaves the programs as an artifact of the run. A tag such as v0.2.0 publishes them.
+# By hand it only leaves the programs and the package manifests as artifacts of the run. A tag such as v0.2.0 publishes them.
 on:
   workflow_dispatch:
   push:
@@ -36,6 +36,8 @@ jobs:
           if (-not (Test-Path "docs/releases/$version.md")) { throw "docs/releases/$version.md is missing" }
       - name: Build the programs
         run: ./scripts/build-release.ps1
+      - name: Scan them for viruses
+        run: ./scripts/scan.ps1 -Folder target/dist
       - name: Prove where they come from
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -44,6 +46,13 @@ jobs:
         with:
           name: JustTheDriver
           path: target/dist/
+          if-no-files-found: error
+      - name: Write the winget and Scoop manifests
+        run: ./scripts/package-manifests.ps1 -Sums target/dist/SHA256SUMS.txt -Output target/manifests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-manifests
+          path: target/manifests/
           if-no-files-found: error
 
   publish:

@@ -29,7 +29,7 @@ use justthedriver::{
 
 const MAX_DRIVERS: u8 = 100;
 
-/// Prepares and installs the official NVIDIA driver without the NVIDIA App, telemetry or extras
+/// Prepares and installs the official NVIDIA driver with only the components that you choose
 #[derive(Parser)]
 #[command(name = "justthedriver-cli", version)]
 struct Cli {
@@ -433,7 +433,14 @@ fn show_matches(
     mut output: impl Write,
 ) -> Result<()> {
     let found = matches(rows, words);
-    ensure!(!found.is_empty(), "no card has those words");
+    ensure!(
+        !found.is_empty(),
+        if words.is_empty() {
+            "the list is empty"
+        } else {
+            "no card has those words"
+        }
+    );
     match writeln!(output, "{}", found.join("\n")) {
         // The next command has read enough, for example `Select-Object -First 5`.
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),

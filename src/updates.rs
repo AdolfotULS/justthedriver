@@ -73,6 +73,10 @@ pub fn restore(root: &Root) -> Result<()> {
         if root.read(key, name)? == Some(Value::dword(value)) {
             root.set(key, name, previous.as_ref())
                 .with_context(|| format!("could not restore {key}\\{name}"))?;
+            if previous.is_none() {
+                // An empty key changes nothing, so it must not stop the rest.
+                let _ = root.delete_if_empty(key);
+            }
         }
     }
     Ok(root.forget(PROGRAM_KEY, JOURNAL)?)
@@ -107,6 +111,7 @@ mod tests {
         assert_eq!(values(root), blocked());
         block.end().unwrap();
         assert_eq!(values(root), original);
+        assert!(!root.has_key(BLOCKED[1].0));
 
         let fails = || -> Result<()> {
             let _block = super::block(root)?;
