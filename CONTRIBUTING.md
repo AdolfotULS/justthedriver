@@ -37,7 +37,7 @@ You need Windows 10 or 11 and stable Rust. An NVIDIA card is only needed to inst
 - Keep each pull request about one thing.
 - Add a test for new logic. Tests must not install drivers, trust certificates or write to the real registry.
 - If you change the window, review its screens as pictures. [docs/development.md](docs/development.md) explains how.
-- If you change what the program does, update [docs/reference.md](docs/reference.md).
+- If you change what the program does, update [docs/reference.md](docs/reference.md). If the people who use it will notice, add a line to [CHANGELOG.md](CHANGELOG.md).
 - Say what you tested on a real computer and what you did not.
 - Do not commit files from NVIDIA packages, such as drivers, libraries or images.
 - Do not copy code, texts or images from other programs unless their license allows it.

@@ -10,7 +10,7 @@ Include the version or commit, the steps and what an attacker could do.
 
 ## Supported versions
 
-Only the latest commit of `main`, until the first release.
+The latest release and the latest commit of `main`.
 
 ## What matters most
 

@@ -42,6 +42,7 @@ The "Release" workflow runs the same script, after every check of the CI, and ad
 
 | Module | Responsibility |
 |---|---|
+| `folders` | Find the Windows folders |
 | `gpu` | Detect the card and the Windows version |
 | `catalog` | Look up and download drivers |
 | `signature` | Check the NVIDIA signature |
