@@ -85,7 +85,7 @@ function Save-Picture($Name) {
 
 function Open-Window($File) {
     $process = Start-Process $File -PassThru
-    $handle = Wait-Until { $process.Refresh(); if ($process.HasExited) { throw 'the program closed' }; $process.MainWindowHandle } 'the window opens'
+    $handle = Wait-Until { $process.Refresh(); if ($process.HasExited) { throw 'the program closed' }; if ($process.MainWindowHandle -ne 0) { $process.MainWindowHandle } } 'the window opens'
     $window = [Windows.Automation.AutomationElement]::FromHandle($handle)
     $null = Wait-Until { Find-Control $window 'Next' } 'the window has its controls'
     [pscustomobject]@{ Process = $process; Handle = $handle; Window = $window }
@@ -106,7 +106,8 @@ function Close-Window($Opened) {
 }
 
 [Screen150]::SeePixels()
-New-Item -ItemType Directory -Force $Pictures | Out-Null
+$Pictures = (New-Item -ItemType Directory -Force $Pictures).FullName
+trap { Save-Picture 'failure'; break }
 
 Write-Output "screen change: $([Screen150]::Resize(1366, 768)), scale change: $([Screen150]::Scale(2))"
 Start-Sleep 3
