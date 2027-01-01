@@ -2914,7 +2914,6 @@ mod tests {
             ("9-finished", Page::Finished),
             ("13-saving", Page::Saving),
             ("14-other-card", Page::Driver),
-            ("15-small-screen", Page::Driver),
             ("10-interrupts", Page::Tweaks),
             ("11-processors", Page::Tweaks),
             ("12-unknown", Page::Components),
@@ -2938,7 +2937,7 @@ mod tests {
             if name == "2-components" {
                 app.described = Some("nvidia-app".into());
             }
-            if name == "14-other-card" || name == "15-small-screen" {
+            if name == "14-other-card" {
                 app.origin = Origin::Manual;
                 app.show_all = true;
                 app.new_program = Some("9.0.0".into());
@@ -2972,12 +2971,13 @@ mod tests {
                     .click();
                 window.run_steps(5);
             }
-            if name == "15-small-screen" {
-                window.set_size(vec2(WINDOW.x, 424.0));
-                window.run_steps(3);
-            }
             let picture = window.render().unwrap();
             picture.save(target.join(format!("{name}.png"))).unwrap();
+            window.set_size(vec2(WINDOW.x, 424.0));
+            window.run_steps(3);
+            let picture = window.render().unwrap();
+            let file = target.join(format!("small-{name}.png"));
+            picture.save(file).unwrap();
         }
     }
 }
