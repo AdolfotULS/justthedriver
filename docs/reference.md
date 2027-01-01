@@ -148,6 +148,7 @@ By default: the display driver, HDMI and DisplayPort audio, PhysX and the instal
 
 - `--keep control-panel-libraries` keeps `NvCpl`, which only contains libraries of the classic Control Panel and does not install it. The NVIDIA App needs it.
 - The classic Control Panel is not part of it, because NVIDIA no longer enables it on many cards. Select "Classic Control Panel", the second one of the list, or use `install --control-panel`.
+- `--keep nvidia-app`, or its box in the list, also installs the NVIDIA App of the package. It adds what the app needs: FrameView, NV Container, NV Backend, MessageBus, ShadowPlay, Virtual Audio, DLISR, the Control Panel libraries and the telemetry.
 - On laptops, NV Platform Controllers is kept too. Without it, some of them stay in a low power mode.
 - If the graphics card has a USB-C port, use `--keep usb-c`.
 - Folders that the rules do not know are kept, unless you clear them or use `--remove-unknown`.

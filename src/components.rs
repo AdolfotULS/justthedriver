@@ -281,7 +281,18 @@ mod tests {
         let selection = rules
             .select(Profile::Recommended, &ids(&["nvidia-app"]), &[])
             .unwrap();
-        for folder in ["NvContainer", "NvTelemetry", "NvVAD", "NvDLISR", "NvCpl"] {
+        for folder in [
+            "FrameViewSDK",
+            "NvApp",
+            "NvApp.MessageBus",
+            "NvBackend",
+            "NvContainer",
+            "NvCpl",
+            "NvDLISR",
+            "NvTelemetry",
+            "NvVAD",
+            "ShadowPlay",
+        ] {
             assert!(!selection.removes(folder), "{folder}");
         }
     }
