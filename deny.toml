@@ -1,0 +1,11 @@
+# Only what the programs use: other systems would bring libraries that are never compiled.
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

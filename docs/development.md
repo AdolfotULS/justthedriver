@@ -33,6 +33,11 @@ The "Release" workflow runs the same script, after every check of the CI, and ad
 - **By hand**, from the Actions page, it only leaves the programs as an artifact of the run.
 - **With a tag** such as `v0.2.0`, it also publishes the version. The tag must be the version in `Cargo.toml`, and its notes must be in `docs/releases/<version>.md`.
 
+## Dependencies
+
+- The "Dependencies" workflow looks for known vulnerabilities in every change and each week. [deny.toml](../deny.toml) limits it to what the Windows programs use.
+- Dependabot proposes updates each week, for Rust and for the actions. The actions are pinned to a commit, with their version in a comment.
+
 ## Modules
 
 | Module | Responsibility |
