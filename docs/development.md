@@ -26,7 +26,7 @@ cargo test signs_a_real_driver -- --ignored
 
 ## The real window
 
-`scripts/try-window.ps1` opens the program on a 1366×768 screen at 150 %, reads its controls as a screen reader does, drops a file on it, installs the program, runs its daily check and uninstalls it. It changes the computer, so it only runs in the "window" job of the CI, which keeps the pictures. That machine has no NVIDIA card, so it does not install a driver.
+`scripts/try-window.ps1` opens the program on small screens, down to 640×480, which leaves less room than 1366×768 at 150 %. Then it reads its controls as a screen reader does, drops a file on it, installs the program, starts its daily check and uninstalls it. It changes the computer, so it only runs in the "window" job of the CI, which keeps the pictures. That machine has no NVIDIA card, so it does not install a driver.
 
 ## Release
 

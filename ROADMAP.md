@@ -22,7 +22,7 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [ ] The notice of a new driver, and with a full screen game open.
 - [ ] Programs that run before and after the installation, and the automatic restart.
 - [ ] Installing from a copied folder, and with the single `.exe` on a computer without JustTheDriver.
-- [ ] Dropping a package on the window from Explorer.
+- [ ] Dropping a package on the window from Explorer. The real window takes a file that another program drops on it.
 - [ ] Safe Mode: the warning about the classic Control Panel, and the steps of "How to go back".
 - [ ] **Help wanted:** Windows 10 ([#7](https://github.com/AdolfotULS/justthedriver/issues/7)).
 - [ ] **Help wanted:** laptops, with one and with two graphics cards ([#8](https://github.com/AdolfotULS/justthedriver/issues/8)).
@@ -32,9 +32,9 @@ Installing changes the driver of the computer. Create a restore point first and 
 
 ## 2. Open problems
 
-- [ ] On one computer, the NVIDIA installer ends with `0x80070005` after installing the driver, because Windows does not let it open `HKLM\SOFTWARE` for writing. Find out what blocks the key and if the complete NVIDIA package fails in the same way.
+- [ ] On one computer, the NVIDIA installer ends with `0x80070005` after installing the driver, because Windows does not let it open `HKLM\SOFTWARE` for writing. Find out what blocks the key and if the complete NVIDIA package fails in the same way. [What is known](docs/development.md#the-0x80070005-error).
 - [x] An empty `HKLM\SOFTWARE\JustTheDriver` key stayed after an installation. Checked in tests.
-- [ ] Confirm the exit codes of the NVIDIA installer. We take 1 as "a restart is needed".
+- [x] Confirm the exit codes of the NVIDIA installer. NVIDIA documents 1 as "a restart is needed" [for its data center drivers](docs/development.md#exit-codes-of-the-nvidia-installer).
 - [x] An unattended installation ended with exit code 0 when the NVIDIA installer reported an error but the driver was active. It is now 3, [with the other codes](docs/reference.md#command-line). Checked in tests.
 
 ## 3. Quality
@@ -43,8 +43,9 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Check the dependencies for known vulnerabilities and propose their updates automatically.
 - [x] Pin the GitHub Actions to exact commits.
 - [ ] **Help wanted:** use the whole window with Narrator or another screen reader ([#9](https://github.com/AdolfotULS/justthedriver/issues/9)).
-- [ ] Small screens: 1366×768 with 150 % scaling ([#11](https://github.com/AdolfotULS/justthedriver/issues/11)).
-- [ ] Scan the programs with an antivirus and report false positives.
+- [x] Open, install and uninstall the program on a real desktop, and start its daily check, in each change. That machine has no NVIDIA card.
+- [ ] Small screens: 1366×768 with 150 % scaling ([#11](https://github.com/AdolfotULS/justthedriver/issues/11)). The first page fits with less room than that; the others were only drawn in tests.
+- [x] Scan the programs with Microsoft Defender in each build. It detects nothing.
 
 ## 4. First release
 
@@ -54,8 +55,8 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Changelog and release notes: what is tested, what is not and how to undo it.
 - [ ] See the notice of a new version of JustTheDriver, which needs a first release.
 - [x] Explain the SmartScreen warning.
-- [ ] Sign the programs.
-- [ ] Publish in winget and Scoop.
+- [ ] Sign the programs. [The free option](docs/development.md#release) needs a published release.
+- [ ] Publish in winget and Scoop. Each build writes the manifests.
 
 ## Out of scope
 

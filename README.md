@@ -29,9 +29,11 @@ JustTheDriver is free and open source, and it needs help from people with other 
 | Signing a modified driver, without installing it | Installing a modified driver |
 | Writing six of the tweaks and undoing them, comparing the registry | Their effect after restarting, and disabling Ansel |
 | Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
-| Installing and uninstalling the program, with its scheduled task | The notice of a new driver, and with a game open |
+| Installing and uninstalling the program, with its daily check | The notice of a new driver, and with a game open |
 | The controls of the main pages with only the keyboard, in automatic tests | Narrator |
-| | Windows 10, laptops, small screens and an antivirus scan |
+| The first page on small screens, down to 640×480, and dropping a file on it, on a test machine without an NVIDIA card | The other pages on a real small screen, and dropping a file from Explorer |
+| A scan of both programs with Microsoft Defender in each build | Other antivirus programs |
+| | Windows 10 and laptops |
 
 On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
 
