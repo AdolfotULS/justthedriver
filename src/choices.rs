@@ -1,4 +1,9 @@
-use std::{collections::BTreeSet, fs, io, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{self, Write},
+    path::Path,
+};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -8,6 +13,7 @@ use crate::{
     manifest::InstallerOptions,
     programs::{Programs, is_misleading},
     slim::DriverOptions,
+    storage::UNFINISHED,
     tweaks::{Interrupts, Tweak},
 };
 
@@ -28,9 +34,19 @@ pub struct Choices {
 }
 
 impl Choices {
+    /// Until the whole text is on the disk, the previous choices stay.
     pub fn save(&self, folder: &Path) -> Result<()> {
-        fs::write(folder.join(FILE), serde_json::to_string_pretty(self)?)
-            .with_context(|| format!("could not write {FILE}"))
+        let text = serde_json::to_string_pretty(self)?;
+        let write = || -> io::Result<()> {
+            let mut file = tempfile::Builder::new()
+                .prefix(UNFINISHED)
+                .tempfile_in(folder)?;
+            file.write_all(text.as_bytes())?;
+            file.as_file().sync_all()?;
+            file.persist(folder.join(FILE))?;
+            Ok(())
+        };
+        write().with_context(|| format!("could not write {FILE}"))
     }
 
     /// Fails if the file has something that this version does not know.
@@ -190,6 +206,27 @@ mod tests {
         };
         choices.save(folder.path()).unwrap();
         assert_eq!(Choices::load(folder.path()).unwrap(), Some(choices));
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_previous_choices() {
+        let folder = tempfile::tempdir().unwrap();
+        Choices::default().save(folder.path()).unwrap();
+        let changed = Choices {
+            control_panel: true,
+            ..Default::default()
+        };
+        {
+            let _open = crate::archive::lock(&folder.path().join(FILE)).unwrap();
+            assert!(changed.save(folder.path()).is_err());
+        }
+        assert_eq!(
+            Choices::load(folder.path()).unwrap(),
+            Some(Choices::default())
+        );
+        changed.save(folder.path()).unwrap();
+        assert_eq!(Choices::load(folder.path()).unwrap(), Some(changed));
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 
     #[test]

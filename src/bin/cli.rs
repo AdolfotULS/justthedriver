@@ -433,7 +433,14 @@ fn show_matches(
     mut output: impl Write,
 ) -> Result<()> {
     let found = matches(rows, words);
-    ensure!(!found.is_empty(), "no card has those words");
+    ensure!(
+        !found.is_empty(),
+        if words.is_empty() {
+            "the list is empty"
+        } else {
+            "no card has those words"
+        }
+    );
     match writeln!(output, "{}", found.join("\n")) {
         // The next command has read enough, for example `Select-Object -First 5`.
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),

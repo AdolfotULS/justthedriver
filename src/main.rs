@@ -31,6 +31,12 @@ fn main() -> ExitCode {
                 Err(_) => ExitCode::FAILURE,
             };
         }
+        Some(machine::UNINSTALL) if std::env::args().nth(2).as_deref() == Some(machine::QUIET) => {
+            return match machine::remove() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::FAILURE,
+            };
+        }
         Some(machine::UNINSTALL) => machine::uninstall().map_err(|error| format!("{error:#}")),
         _ => app::run().map_err(|error| format!("Could not open the window: {error}")),
     };

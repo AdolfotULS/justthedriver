@@ -26,6 +26,8 @@ const NGX_KEY: &str = r"SOFTWARE\NVIDIA Corporation\Global\NGXCore";
 const DLSS_INDICATOR: &str = "ShowDlssIndicator";
 const SHOW_DLSS: u32 = 1024;
 const SINGLE_PLANE: u32 = 5;
+/// Inside the folder of the driver.
+const ANSEL_TOOL: &str = r"NvCamera\NvCameraEnable.exe";
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, clap::ValueEnum,
@@ -162,6 +164,10 @@ pub fn undo(root: &Root) -> Result<()> {
         }
         restored.is_err()
     });
+    // Without the tool, the current driver has no Ansel to turn on again.
+    if journal.ansel && driver_folder(root).is_some_and(|folder| lacks_ansel(&folder)) {
+        journal.ansel = false;
+    }
     if journal.ansel {
         match ansel_tool(root).and_then(|tool| set_ansel(&tool, true)) {
             Ok(()) => journal.ansel = false,
@@ -305,9 +311,13 @@ fn driver_folder(root: &Root) -> Option<PathBuf> {
     Some(path.parent()?.to_owned())
 }
 
+fn lacks_ansel(driver: &Path) -> bool {
+    driver.is_dir() && !driver.join(ANSEL_TOOL).exists()
+}
+
 fn ansel_tool(root: &Root) -> Result<PathBuf> {
     driver_folder(root)
-        .map(|folder| folder.join(r"NvCamera\NvCameraEnable.exe"))
+        .map(|folder| folder.join(ANSEL_TOOL))
         .filter(|tool| tool.is_file())
         .context("this driver does not include the tool that changes Ansel")
 }
@@ -397,6 +407,24 @@ mod tests {
         assert!(!shows_dlss_indicator(root));
         let left = load(root).unwrap();
         assert!(left.ansel && left.entries.is_empty());
+    }
+
+    #[test]
+    fn undo_ends_when_the_new_driver_has_no_ansel() {
+        let hive = Hive::default();
+        let root = &hive.root;
+        let journal = Journal {
+            ansel: true,
+            ..Default::default()
+        };
+        save(root, &journal).unwrap();
+        let driver = tempfile::tempdir().unwrap();
+        // An absolute path replaces the folder of Windows.
+        let program = driver.path().join("nvlddmkm.sys").display().to_string();
+        root.write(DRIVER_SERVICE, "ImagePath", &Value::text(&program))
+            .unwrap();
+        undo(root).unwrap();
+        assert!(!can_undo(root));
     }
 
     #[test]

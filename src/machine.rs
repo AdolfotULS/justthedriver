@@ -43,6 +43,7 @@ pub const CHECK: &str = "--check";
 pub const CHECK_STUDIO: &str = "--check-studio";
 pub const INSTALL: &str = "--install";
 pub const UNINSTALL: &str = "--uninstall";
+pub const QUIET: &str = "--quiet";
 
 const CREATE_SHORTCUT: &str = r"
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:JUSTTHEDRIVER_LINK)
@@ -123,6 +124,10 @@ pub fn install() -> Result<()> {
         (
             "UninstallString",
             Value::text(&format!("\"{path}\" {UNINSTALL}")),
+        ),
+        (
+            "QuietUninstallString",
+            Value::text(&format!("\"{path}\" {UNINSTALL} {QUIET}")),
         ),
         ("NoModify", Value::dword(1)),
         ("NoRepair", Value::dword(1)),
@@ -281,7 +286,10 @@ fn ensure_closed(program: &Path) -> Result<()> {
         .access_mode(DELETE)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         .open(program);
-    ignore_missing(opened.map(|_| ())).context("close JustTheDriver and uninstall it again")
+    ignore_missing(opened.map(|_| ())).context(
+        "close JustTheDriver and uninstall it again. If it has no window, it waits for a game to \
+         end to show a notice: end it in Task Manager",
+    )
 }
 
 fn remove_downloads(folder: &Path) -> io::Result<()> {

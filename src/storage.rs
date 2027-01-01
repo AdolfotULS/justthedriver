@@ -65,7 +65,7 @@ pub fn is_inside(path: &Path, folder: &Path) -> Result<bool> {
     Ok(existing.is_some_and(|place| place.starts_with(folder)))
 }
 
-/// Every file with its size, by its path inside the folder and in a fixed order.
+/// Every finished file with its size, by its path inside the folder and in a fixed order.
 pub fn list_files(folder: &Path) -> Result<Vec<(PathBuf, u64)>> {
     let mut files = Vec::new();
     let mut pending = vec![PathBuf::new()];
@@ -74,6 +74,9 @@ pub fn list_files(folder: &Path) -> Result<Vec<(PathBuf, u64)>> {
             .with_context(|| format!("could not read {}", folder.display()))?;
         for entry in entries {
             let entry = entry?;
+            if is_unfinished(&entry) {
+                continue;
+            }
             let path = inside.join(entry.file_name());
             let kind = entry.file_type()?;
             ensure!(!kind.is_symlink(), "{} is a link", path.display());
@@ -89,7 +92,12 @@ pub fn list_files(folder: &Path) -> Result<Vec<(PathBuf, u64)>> {
 }
 
 /// Start of the names of the files and folders that are not finished yet.
-const UNFINISHED: &str = ".justthedriver-";
+pub const UNFINISHED: &str = ".justthedriver-";
+
+fn is_unfinished(entry: &fs::DirEntry) -> bool {
+    entry.file_name().to_string_lossy().starts_with(UNFINISHED)
+}
+
 /// Another copy of the program may still be working on a newer one.
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -97,13 +105,11 @@ const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 /// take gigabytes, and nobody else would delete it.
 pub fn remove_stale(folder: &Path, now: SystemTime) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let is_unfinished = name.to_string_lossy().starts_with(UNFINISHED);
         let is_old = entry
             .metadata()
             .and_then(|data| data.modified())
             .is_ok_and(|changed| now.duration_since(changed).is_ok_and(|age| age > STALE));
-        if is_unfinished && is_old {
+        if is_unfinished(&entry) && is_old {
             let path = entry.path();
             let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
         }
@@ -139,6 +145,8 @@ mod tests {
         fs::create_dir_all(source.join("a/b")).unwrap();
         fs::write(source.join("setup.cfg"), "one").unwrap();
         fs::write(source.join("a/b/c.txt"), "three").unwrap();
+        fs::create_dir(source.join(".justthedriver-cut")).unwrap();
+        fs::write(source.join(".justthedriver-cut/old"), "").unwrap();
         let copy = |target: &Path| copy_folder(&source, target, &Progress::default());
 
         let target = folder.path().join("new/copy");
@@ -148,6 +156,8 @@ mod tests {
             fs::read_to_string(target.join("a/b/c.txt")).unwrap(),
             "three"
         );
+
+        assert!(!target.join(".justthedriver-cut").exists());
 
         assert!(copy(&target).is_err());
         assert!(copy(&source.join("inside")).is_err());

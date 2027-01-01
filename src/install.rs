@@ -47,7 +47,7 @@ static IS_BLOCKING: AtomicBool = AtomicBool::new(false);
 const NO_RESTART: &str = "-n";
 const RESTART_NEEDED: u32 = 1;
 pub const SAFE_MODE: &str = "Windows is in Safe Mode, where the classic Control Panel cannot be \
-     installed. Clear it, or restart Windows normally.";
+     installed. Restart Windows normally to add it.";
 pub const SAFE_MODE_APP: &str = "NVIDIA skips some parts of its app in Safe Mode. Restart Windows \
      normally to install all of it.";
 
@@ -280,6 +280,11 @@ fn install_driver(
         problems.join("; ")
     );
     Ok(installed)
+}
+
+/// Whether NVIDIA would skip a part of this package now.
+pub fn skips_the_app(directory: &Path, safe_mode: bool) -> bool {
+    safe_mode && directory.join("NvApp/NvApp.nvi").is_file()
 }
 
 pub fn is_safe_mode() -> bool {
@@ -548,6 +553,17 @@ mod tests {
             r"\??\C:\Program Files\NVIDIA Corporation\a.dll"
         ));
         assert!(!mentions_nvidia(r"\??\C:\Temp\other.dll"));
+    }
+
+    #[test]
+    fn warns_about_the_app_only_in_safe_mode() {
+        let folder = tempfile::tempdir().unwrap();
+        // The legal texts stay when the app is removed.
+        fs::create_dir(folder.path().join("NvApp")).unwrap();
+        assert!(!skips_the_app(folder.path(), true));
+        fs::write(folder.path().join("NvApp/NvApp.nvi"), "").unwrap();
+        assert!(skips_the_app(folder.path(), true));
+        assert!(!skips_the_app(folder.path(), false));
     }
 
     #[test]

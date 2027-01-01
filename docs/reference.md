@@ -23,7 +23,7 @@ The first page also offers:
 - **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list. If another copy is installed, the one that you opened can replace it from the same place, unless the installed one is newer.
 - **Notify me about new drivers:** installs the program, if it is not installed yet, and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
 
-`JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked.
+`JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked. `--uninstall --quiet` removes it in the same way.
 
 "Show all versions" also lets you choose another card, for example to prepare a package for another computer. Before installing, the program warns you if the driver does not support your card.
 
@@ -166,7 +166,7 @@ By default: the display driver, HDMI and DisplayPort audio, PhysX and the instal
 
 - `NvTelemetry64.dll` is part of the display driver and always stays. The real effect of `EnableTelemetry=false` and `NvSupportTelemetry=0` is not confirmed yet.
 - The version lookup uses undocumented NVIDIA services that can change. If that happens, use a package on disk.
-- In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The window warns about it.
+- In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The program warns about it.
 - The classic Control Panel comes with the driver, but NVIDIA does not enable it on many cards. The program adds it with DISM and it appears the next time you sign in. It cannot be added in Safe Mode. On those cards, a clean installation removes the one you had, and NVIDIA no longer updates it.
 - The window is drawn by the processor, so that it stays open while the graphics driver is replaced.
 - An interrupted download starts again.
