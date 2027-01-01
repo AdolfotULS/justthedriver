@@ -88,8 +88,8 @@ pub fn list_files(folder: &Path) -> Result<Vec<(PathBuf, u64)>> {
     Ok(files)
 }
 
-/// Names of the files and folders that are not finished yet.
-const UNFINISHED: [&str; 2] = [".justthedriver-", ".download-"];
+/// Start of the names of the files and folders that are not finished yet.
+const UNFINISHED: &str = ".justthedriver-";
 /// Another copy of the program may still be working on a newer one.
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -98,9 +98,7 @@ const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 pub fn remove_stale(folder: &Path, now: SystemTime) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = entry.file_name();
-        let is_unfinished = UNFINISHED
-            .iter()
-            .any(|prefix| name.to_string_lossy().starts_with(prefix));
+        let is_unfinished = name.to_string_lossy().starts_with(UNFINISHED);
         let is_old = entry
             .metadata()
             .and_then(|data| data.modified())
@@ -179,14 +177,18 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let place = folder.path();
         fs::create_dir_all(place.join(".justthedriver-a/b")).unwrap();
-        for name in [".justthedriver-a/b/c", ".download-d", "driver.exe"] {
+        for name in [
+            ".justthedriver-a/b/c",
+            ".justthedriver-download-d",
+            ".download-other",
+        ] {
             fs::write(place.join(name), "").unwrap();
         }
         let left = || fs::read_dir(place).unwrap().count();
         remove_stale(place, SystemTime::now());
         assert_eq!(left(), 3);
         remove_stale(place, SystemTime::now() + STALE * 2);
-        assert!(left() == 1 && place.join("driver.exe").is_file());
+        assert!(left() == 1 && place.join(".download-other").is_file());
     }
 
     #[test]
