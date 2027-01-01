@@ -20,8 +20,8 @@ The prepared folder has its own `JustTheDriver.json` with the choices made for i
 
 The first page also offers:
 
-- **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list. If another copy is installed, a newer one can replace it from the same place.
-- **Notify me about new drivers:** installs the program and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
+- **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list. If another copy is installed, the one that you opened can replace it from the same place, unless the installed one is newer.
+- **Notify me about new drivers:** installs the program, if it is not installed yet, and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
 
 `JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked.
 
@@ -81,7 +81,7 @@ justthedriver-cli install <package>-slim
 |---|---|
 | `detect` | Shows the NVIDIA card, the installed driver, whether it is a Studio one and whether the computer is a laptop |
 | `list` | Shows the latest available drivers and the page with their release notes |
-| `cards [words]` | Shows the cards that NVIDIA lists, with the ID for `--product-id` |
+| `cards [words]` | Shows the cards that NVIDIA lists, with the ID for `--product-id` and the series, which tells repeated names apart |
 | `similar-cards <folder> [words]` | Shows the cards that a prepared driver supports, for `--like` and `--inf` |
 | `components [--explain]` | Shows the components and whether they are kept. With `--explain`, also what each one does and needs |
 | `download` | Downloads the driver and checks its signature |

@@ -81,9 +81,23 @@ pub fn template<'a>(models: &'a [Model], hardware: &Hardware) -> Result<&'a Mode
     models
         .iter()
         .find(|model| {
-            model.id() == hardware.like && (hardware.inf.is_empty() || model.inf == hardware.inf)
+            model.id() == hardware.like
+                && (hardware.inf.is_empty() || model.inf.eq_ignore_ascii_case(&hardware.inf))
         })
         .with_context(|| {
+            let files: Vec<&str> = models
+                .iter()
+                .filter(|model| model.id() == hardware.like)
+                .map(|model| model.inf.as_str())
+                .collect();
+            if !files.is_empty() {
+                return format!(
+                    "{} does not list {}. Choose one that does, such as {}",
+                    hardware.inf,
+                    hardware.like,
+                    files.join(", ")
+                );
+            }
             let makers: Vec<String> = models
                 .iter()
                 .filter(|model| model.device_id == hardware.like)
@@ -265,13 +279,16 @@ mod tests {
         assert!(rejects(&hardware("2783", "2783")));
         assert!(rejects(&hardware("ABC", "2783")));
         assert!(rejects(&hardware("ABCD", "0000")));
-        for (inf, rejected) in [("a.inf", false), ("b.inf", true)] {
-            let hardware = Hardware {
-                inf: inf.into(),
-                ..hardware("ABCD", "2783")
-            };
-            assert_eq!(rejects(&hardware), rejected);
-        }
+        let with_file = |inf: &str| Hardware {
+            inf: inf.into(),
+            ..hardware("ABCD", "2783")
+        };
+        assert!(!rejects(&with_file("a.inf")) && !rejects(&with_file("A.INF")));
+        let problem = template(&models, &with_file("b.inf")).unwrap_err();
+        assert_eq!(
+            problem.to_string(),
+            "b.inf does not list 2783. Choose one that does, such as a.inf"
+        );
         for name in ["", " ", "a\"b", "a%b", "a\r\nb"] {
             let mut hardware = hardware("ABCD", "2783");
             hardware.name = name.into();

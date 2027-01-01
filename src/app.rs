@@ -250,7 +250,7 @@ struct App {
     can_undo: bool,
     can_distrust: bool,
     installed: bool,
-    /// The installed copy is not the one in use, which can replace it.
+    /// The installed copy is another one, which the one in use can replace.
     other_copy: bool,
     updates: bool,
     log: Vec<String>,
@@ -433,7 +433,7 @@ impl App {
             can_undo: tweaks::can_undo(&Root::machine()),
             can_distrust: resign::has_trusted(&Root::machine()),
             installed: machine::is_installed(),
-            other_copy: machine::has_another_copy(),
+            other_copy: machine::can_replace(),
             updates: updates != Updates::Off,
             log: Vec::new(),
             error: None,
@@ -542,7 +542,7 @@ impl App {
     /// The recommended components depend on whether the card is from a laptop.
     fn choose_card(&mut self, ctx: &Context, card: Option<Product>) {
         let laptop = match &card {
-            Some(card) => gpu::is_laptop(&card.name),
+            Some(card) => card.is_laptop(),
             None => self.gpus.iter().any(Gpu::is_laptop),
         };
         if laptop != self.rules.laptop {
@@ -1041,10 +1041,7 @@ impl App {
                 .first()
                 .map_or("Choose one", |gpu| gpu.name.as_str());
             let selected = self.card.as_ref().map_or(detected, |card| &card.name);
-            let rows: Vec<String> = products
-                .iter()
-                .map(|product| format!("{} (ID {})", product.name, product.id))
-                .collect();
+            let rows = card_rows(products);
             let list = SearchList {
                 id: "products",
                 width: 285.0,
@@ -1102,6 +1099,8 @@ impl App {
                 "Install JustTheDriver on this machine"
             };
             ui.radio_value(&mut self.origin, Origin::Program, text);
+        } else if self.origin == Origin::Program {
+            self.origin = Origin::Best;
         }
         ui.add_space(14.0);
         let text = if self.installed {
@@ -1146,7 +1145,7 @@ impl App {
             Err(error) => self.error = Some(format!("{error:#}")),
         }
         self.installed = machine::is_installed();
-        self.other_copy = machine::has_another_copy();
+        self.other_copy = machine::can_replace();
     }
 
     /// A card of this computer, if the prepared driver does not know any of them.
@@ -1548,7 +1547,6 @@ impl App {
             ui,
             "JustTheDriver waits until each one ends. If the first one fails, nothing is installed.",
         );
-        let hidden = self.choices.check_text().err();
         if let Some(programs) = &mut self.choices.programs {
             indented(ui, |ui| {
                 Grid::new("programs").num_columns(2).show(ui, |ui| {
@@ -1564,7 +1562,7 @@ impl App {
                         ui.end_row();
                     }
                 });
-                if let Some(problem) = programs.check().err().or(hidden) {
+                if let Some(problem) = programs.check().err() {
                     ui.colored_label(RED, problem.to_string());
                 }
             });
@@ -1936,10 +1934,9 @@ fn processor_list(ui: &mut Ui, processors: &mut u64) {
         let field = ui
             .add(TextEdit::singleline(&mut text).id(id).desired_width(150.0))
             .labelled_by(name.id);
-        if field.changed()
-            && let Some(mask) = parse_mask(&text)
-        {
-            *processors = mask;
+        if field.changed() {
+            // Without any processor, the page says so and does not continue.
+            *processors = parse_mask(&text).unwrap_or(0);
         }
         // While someone types, the text stays as it is. Later it shows the value in use.
         let is_typing = field.has_focus();
@@ -1992,6 +1989,23 @@ struct SearchList {
     width: f32,
     hint: &'static str,
     active: Option<usize>,
+}
+
+/// The series is only shown for repeated names, because all of them would not fit.
+fn card_rows(cards: &[Product]) -> Vec<String> {
+    let mut times: BTreeMap<&str, u32> = BTreeMap::new();
+    for card in cards {
+        *times.entry(&card.name).or_default() += 1;
+    }
+    let row = |card: &Product| {
+        let text = format!("{} (ID {})", card.name, card.id);
+        if times[card.name.as_str()] > 1 && !card.series.is_empty() {
+            format!("{text}, {}", card.series)
+        } else {
+            text
+        }
+    };
+    cards.iter().map(row).collect()
 }
 
 impl SearchList {
@@ -2238,6 +2252,33 @@ mod tests {
         assert!(window.state().page == Page::Driver);
     }
 
+    fn repeated_cards() -> Vec<Product> {
+        [
+            ("815", "GeForce GTX 1080", "GeForce 10 Series"),
+            ("819", "GeForce GTX 1080", "GeForce 10 Series (Notebooks)"),
+            ("1015", "GeForce RTX 4070", "GeForce RTX 40 Series"),
+        ]
+        .map(|(id, name, series)| Product {
+            id: id.into(),
+            name: name.into(),
+            series: series.into(),
+            data_center: false,
+        })
+        .into()
+    }
+
+    #[test]
+    fn tells_repeated_cards_apart() {
+        assert_eq!(
+            card_rows(&repeated_cards()),
+            [
+                "GeForce GTX 1080 (ID 815), GeForce 10 Series",
+                "GeForce GTX 1080 (ID 819), GeForce 10 Series (Notebooks)",
+                "GeForce RTX 4070 (ID 1015)",
+            ]
+        );
+    }
+
     #[test]
     fn another_card_changes_the_list_and_the_components() {
         let folder = tempfile::tempdir().unwrap();
@@ -2248,12 +2289,14 @@ mod tests {
             Product {
                 id: "1".into(),
                 name: "GeForce GTX 1080".into(),
-                group: String::new(),
+                series: String::new(),
+                data_center: false,
             },
             Product {
                 id: "2".into(),
                 name: "GeForce RTX 4070 Laptop GPU".into(),
-                group: String::new(),
+                series: String::new(),
+                data_center: false,
             },
         ]);
         let mut window = window(app);
@@ -2687,6 +2730,28 @@ mod tests {
         );
         click(&mut window, "Close");
         assert!(!window.state().choosing_processors && window.state().can_continue());
+
+        click(&mut window, "Select processors");
+        window.get_by_label("Hex value:").focus();
+        window.run_steps(3);
+        window.get_by_label("Hex value:").type_text("z");
+        window.run_steps(3);
+        assert_eq!(window.state().choices.interrupts.processors, 0);
+        assert!(!window.state().can_continue());
+    }
+
+    #[test]
+    fn a_card_problem_is_not_of_the_programs() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = app(folder.path());
+        app.page = Page::Tweaks;
+        app.expert = true;
+        app.choices.programs = Some(Programs::default());
+        app.choices.driver.hardware = Some(Hardware::default());
+        let problem = app.choices.check_text().unwrap_err().to_string();
+        let window = window(app);
+        assert!(window.query_by_label(&problem).is_none());
+        assert!(!window.state().can_continue());
     }
 
     #[test]
@@ -2712,6 +2777,17 @@ mod tests {
         assert_eq!(window.state().error, None);
         assert!(window.state().page == Page::Ready);
         assert!(Choices::load(folder.path()).unwrap().unwrap().options.clean);
+    }
+
+    #[test]
+    fn an_option_that_is_no_longer_there_is_not_selected() {
+        let folder = tempfile::tempdir().unwrap();
+        for (installed, expected) in [(false, Origin::Program), (true, Origin::Best)] {
+            let mut app = app(folder.path());
+            app.origin = Origin::Program;
+            app.installed = installed;
+            assert!(window(app).state().origin == expected);
+        }
     }
 
     #[test]
@@ -2866,7 +2942,7 @@ mod tests {
                 app.origin = Origin::Manual;
                 app.show_all = true;
                 app.new_program = Some("9.0.0".into());
-                app.products = Some(Vec::new());
+                app.products = Some(repeated_cards());
             }
             let card = if name == "9-finished" { "1B80" } else { "2783" };
             app.prepared = Some(Arc::new(Prepared::sample(card)));
@@ -2889,6 +2965,12 @@ mod tests {
             if name == "5-expert" || name == "10-interrupts" {
                 window.set_size(egui::Vec2::new(550.0, 1250.0));
                 window.run_steps(3);
+            }
+            if name == "14-other-card" {
+                window
+                    .get_by_role_and_label(egui::Role::ComboBox, "For the card:")
+                    .click();
+                window.run_steps(5);
             }
             if name == "15-small-screen" {
                 window.set_size(vec2(WINDOW.x, 424.0));

@@ -13,11 +13,12 @@ use ureq::{
     tls::{RootCerts, TlsConfig, TlsProvider},
 };
 
-use crate::{manifest::attribute, progress::Progress, signature, storage};
+use crate::{gpu, manifest::attribute, progress::Progress, signature, storage};
 
 const PRODUCTS_URL: &str = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
 const SERIES_URL: &str = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=2";
 const DATA_CENTER: &str = "7";
+const NOTEBOOK: &str = "Notebook";
 const DRIVERS_URL: &str =
     "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php";
 /// Where this program publishes its versions.
@@ -50,8 +51,24 @@ struct LookupResponse {
 pub struct Product {
     pub id: String,
     pub name: String,
+    /// Group that NVIDIA puts it in. For a repeated name, it is the difference.
+    pub series: String,
+    /// The same card for servers has other drivers.
+    pub data_center: bool,
+}
+
+impl Product {
+    pub fn is_laptop(&self) -> bool {
+        gpu::is_laptop(&self.name) || self.series.contains(NOTEBOOK)
+    }
+}
+
+/// A line of the NVIDIA lists, of cards or of series.
+struct Entry {
+    id: String,
+    name: String,
     /// ID of the group that has it.
-    pub group: String,
+    group: String,
 }
 
 pub struct Catalog {
@@ -99,10 +116,13 @@ impl Catalog {
 
     /// Every card in the NVIDIA list.
     pub fn products(&self) -> Result<Vec<Product>> {
-        let xml = self
+        let cards = self
             .get_text(PRODUCTS_URL)
             .context("could not get the NVIDIA product list; check your connection")?;
-        parse_products(&xml)
+        let series = self
+            .get_text(SERIES_URL)
+            .context("could not get the NVIDIA series list; check your connection")?;
+        Ok(with_series(parse_list(&cards)?, &parse_list(&series)?))
     }
 
     /// The newest published version of this program.
@@ -120,10 +140,7 @@ impl Catalog {
     pub fn product_id(&self, gpu_name: &str, portable: Option<bool>) -> Result<String> {
         let mut found = find_products(self.products()?, gpu_name);
         if let (2.., Some(portable)) = (found.len(), portable) {
-            let series = self
-                .get_text(SERIES_URL)
-                .context("could not get the NVIDIA series list; check your connection")?;
-            found = for_computer(found, &parse_products(&series)?, portable);
+            found = for_computer(found, portable);
         }
         let ids: Vec<_> = found.into_iter().map(|product| product.id).collect();
         match ids.as_slice() {
@@ -257,14 +274,12 @@ fn find_products(mut products: Vec<Product>, gpu_name: &str) -> Vec<Product> {
 }
 
 /// NVIDIA lists some cards once for each kind of computer, with different drivers.
-fn for_computer(products: Vec<Product>, series: &[Product], portable: bool) -> Vec<Product> {
+fn for_computer(products: Vec<Product>, portable: bool) -> Vec<Product> {
     let fits = |product: &&Product| {
-        series.iter().any(|series| {
-            series.id == product.group
-                && series.group != DATA_CENTER
-                && !series.name.contains("Blade")
-                && series.name.contains("Notebook") == portable
-        })
+        !product.series.is_empty()
+            && !product.data_center
+            && !product.series.contains("Blade")
+            && product.series.contains(NOTEBOOK) == portable
     };
     let fitting: Vec<_> = products.iter().filter(fits).cloned().collect();
     if fitting.is_empty() {
@@ -274,12 +289,26 @@ fn for_computer(products: Vec<Product>, series: &[Product], portable: bool) -> V
     }
 }
 
-fn parse_products(xml: &str) -> Result<Vec<Product>> {
+/// Some old cards have no series.
+fn with_series(cards: Vec<Entry>, series: &[Entry]) -> Vec<Product> {
+    let product = |card: Entry| {
+        let series = series.iter().find(|series| series.id == card.group);
+        Product {
+            id: card.id,
+            name: card.name,
+            series: series.map_or_else(String::new, |series| series.name.clone()),
+            data_center: series.is_some_and(|series| series.group == DATA_CENTER),
+        }
+    };
+    cards.into_iter().map(product).collect()
+}
+
+fn parse_list(xml: &str) -> Result<Vec<Entry>> {
     let mut reader = Reader::from_str(xml);
     let mut element = String::new();
     let mut name = String::new();
     let mut group = String::new();
-    let mut products = Vec::new();
+    let mut entries = Vec::new();
     loop {
         match reader.read_event()? {
             Event::Start(start) => {
@@ -290,7 +319,7 @@ fn parse_products(xml: &str) -> Result<Vec<Product>> {
             }
             Event::Text(text) => match element.as_str() {
                 "Name" => name = text.trim().to_owned(),
-                "Value" => products.push(Product {
+                "Value" => entries.push(Entry {
                     id: text.trim().to_owned(),
                     name: std::mem::take(&mut name),
                     group: std::mem::take(&mut group),
@@ -298,7 +327,7 @@ fn parse_products(xml: &str) -> Result<Vec<Product>> {
                 _ => {}
             },
             Event::End(_) => element.clear(),
-            Event::Eof => return Ok(products),
+            Event::Eof => return Ok(entries),
             _ => {}
         }
     }
@@ -340,23 +369,45 @@ mod tests {
         products.into_iter().map(|product| product.id).collect()
     }
 
-    #[test]
-    fn chooses_the_repeated_card_of_this_computer() {
+    /// A card of each series, with its ID.
+    fn cards(groups: &[&str]) -> Vec<Product> {
         let series = "<LookupValues>\
             <LookupValue ParentID=\"1\"><Name>GeForce 10 Series</Name><Value>101</Value></LookupValue>\
             <LookupValue ParentID=\"1\"><Name>GeForce 10 Series (Notebooks)</Name><Value>102</Value></LookupValue>\
             <LookupValue ParentID=\"7\"><Name>RTX-Series</Name><Value>119</Value></LookupValue>\
             <LookupValue ParentID=\"3\"><Name>NVIDIA RTX Series</Name><Value>122</Value></LookupValue>\
             </LookupValues>";
-        let series = parse_products(series).unwrap();
-        let choose = |groups: [&str; 2], portable| {
-            let card = |group: &str| Product {
-                id: group.into(),
-                name: "Card".into(),
-                group: group.into(),
-            };
-            ids(for_computer(groups.map(card).into(), &series, portable))
+        let card = |group: &&str| Entry {
+            id: (*group).into(),
+            name: "Card".into(),
+            group: (*group).into(),
         };
+        with_series(
+            groups.iter().map(card).collect(),
+            &parse_list(series).unwrap(),
+        )
+    }
+
+    #[test]
+    fn the_series_says_which_repeated_card_is_of_a_laptop() {
+        let cards = cards(&["101", "102", "999"]);
+        let shown: Vec<_> = cards
+            .iter()
+            .map(|card| (card.series.as_str(), card.is_laptop()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("GeForce 10 Series", false),
+                ("GeForce 10 Series (Notebooks)", true),
+                ("", false)
+            ]
+        );
+    }
+
+    #[test]
+    fn chooses_the_repeated_card_of_this_computer() {
+        let choose = |groups: [&str; 2], portable| ids(for_computer(cards(&groups), portable));
         assert_eq!(choose(["101", "102"], false), ["101"]);
         assert_eq!(choose(["101", "102"], true), ["102"]);
         assert_eq!(choose(["119", "122"], false), ["122"]);
@@ -365,7 +416,8 @@ mod tests {
 
     #[test]
     fn matches_products_by_full_name_ignoring_the_brand() {
-        let find = |name: &str| ids(find_products(parse_products(PRODUCTS).unwrap(), name));
+        let products = with_series(parse_list(PRODUCTS).unwrap(), &[]);
+        let find = |name: &str| ids(find_products(products.clone(), name));
         assert_eq!(find("geforce rtx 4070 super"), ["1039"]);
         assert_eq!(find("NVIDIA GeForce RTX 4070"), ["1015"]);
         assert_eq!(find("T600"), ["946", "952"]);

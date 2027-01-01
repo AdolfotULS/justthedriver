@@ -22,7 +22,17 @@ impl Programs {
         self.before.trim().is_empty() && self.after.trim().is_empty()
     }
 
+    /// The commands are shown before asking, so they cannot have characters that hide a part.
+    pub fn check_text(&self) -> Result<()> {
+        ensure!(
+            !is_misleading(&self.before) && !is_misleading(&self.after),
+            "A command has characters that cannot be shown."
+        );
+        Ok(())
+    }
+
     pub fn check(&self) -> Result<()> {
+        self.check_text()?;
         for command in [&self.before, &self.after] {
             if !command.trim().is_empty() {
                 split(command)?;
@@ -43,6 +53,14 @@ impl Programs {
         run(&self.after, report).context("the driver is installed, but the last step failed")?;
         Ok(installed)
     }
+}
+
+/// Whether the text has control characters, or the ones that change the direction of the text.
+pub fn is_misleading(text: &str) -> bool {
+    text.chars().any(|character| {
+        character.is_control()
+            || matches!(character, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    })
 }
 
 fn run(command: &str, report: &dyn Fn(String)) -> Result<()> {
