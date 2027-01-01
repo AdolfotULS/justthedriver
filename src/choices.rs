@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     inf::is_device_id,
     manifest::InstallerOptions,
-    programs::Programs,
+    programs::{Programs, is_misleading},
     slim::DriverOptions,
     tweaks::{Interrupts, Tweak},
 };
@@ -66,17 +66,19 @@ impl Choices {
     /// The part that does not depend on this computer. The texts are shown before asking, so they
     /// cannot have characters that hide a part of them.
     pub fn check_text(&self) -> Result<()> {
-        let programs = self.programs.iter().flat_map(|p| [&p.before, &p.after]);
-        for command in programs {
-            ensure!(
-                !command.chars().any(is_misleading),
-                "A command has characters that cannot be shown."
-            );
+        if let Some(programs) = &self.programs {
+            programs.check_text()?;
         }
         if let Some(hardware) = &self.driver.hardware {
             ensure!(
                 is_device_id(&hardware.device_id),
                 "The device ID has four characters, for example 2783."
+            );
+            ensure!(
+                ![&hardware.name, &hardware.like, &hardware.inf]
+                    .into_iter()
+                    .any(|text| is_misleading(text)),
+                "The card to add has characters that cannot be shown."
             );
         }
         ensure!(
@@ -92,12 +94,6 @@ impl Choices {
         self.interrupts.check()?;
         self.programs.as_ref().map_or(Ok(()), Programs::check)
     }
-}
-
-/// Control characters, and the ones that change the direction of the text.
-fn is_misleading(character: char) -> bool {
-    character.is_control()
-        || matches!(character, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 #[cfg(test)]
@@ -129,18 +125,32 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_command_that_hides_a_part() {
+    fn rejects_a_text_that_hides_a_part() {
         let folder = tempfile::tempdir().unwrap();
         for hidden in ["\r", "\u{1b}[2K", "\u{202E}"] {
-            let choices = Choices {
+            let text = format!("evil.exe{hidden}good.exe");
+            let command = Choices {
                 programs: Some(Programs {
-                    before: format!("evil.exe{hidden}good.exe"),
+                    before: text.clone(),
                     ..Default::default()
                 }),
                 ..Default::default()
             };
-            choices.save(folder.path()).unwrap();
-            assert!(Choices::load(folder.path()).is_err(), "{hidden:?}");
+            let card = Choices {
+                driver: DriverOptions {
+                    hardware: Some(Hardware {
+                        device_id: "ABCD".into(),
+                        name: text,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            for choices in [command, card] {
+                choices.save(folder.path()).unwrap();
+                assert!(Choices::load(folder.path()).is_err(), "{choices:?}");
+            }
         }
     }
 

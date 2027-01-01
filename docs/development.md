@@ -31,7 +31,10 @@ cargo test signs_a_real_driver -- --ignored
 The "Release" workflow runs the same script, after every check of the CI, and adds a proof of origin:
 
 - **By hand**, from the Actions page, it only leaves the programs as an artifact of the run.
-- **With a tag** such as `v0.2.0`, it also publishes the version. The tag must be the version in `Cargo.toml`, and its notes must be in `docs/releases/<version>.md`.
+- **With a tag** such as `v0.2.0`, it also publishes the version. Before it:
+  1. Put the version in `Cargo.toml`. The tag must be the same.
+  2. Write its notes in `docs/releases/<version>.md`.
+  3. Change "not released yet" to the date in [CHANGELOG.md](../CHANGELOG.md), and update the status of the README.
 
 ## Dependencies
 

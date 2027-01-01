@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -10,7 +11,7 @@ use clap::{Args, Parser, Subcommand};
 use justthedriver::{
     archive::Package,
     bundle,
-    catalog::{Catalog, Driver},
+    catalog::{Catalog, Driver, Product},
     choices::Choices,
     components::{Policy, Profile, Rules, Selection},
     console::{self, Ask},
@@ -259,8 +260,9 @@ fn run(command: Command) -> Result<Outcome> {
             show_matches(
                 products
                     .iter()
-                    .map(|card| format!("{:<6}{}", card.id, card.name)),
+                    .map(|card| format!("{:<6}{:<45}{}", card.id, card.name, card.series)),
                 &words,
+                io::stdout(),
             )
         }
         Command::SimilarCards { folder, words } => show_matches(
@@ -269,9 +271,10 @@ fn run(command: Command) -> Result<Outcome> {
                 .iter()
                 .map(|model| format!("{:<16}{:<16}{}", model.id(), model.inf, model.name)),
             &words,
+            io::stdout(),
         ),
         Command::Components { choice, explain } => {
-            let rules = load_rules(&choice, is_laptop(None))?;
+            let rules = load_rules(&choice, has_laptop_card())?;
             let selection = rules.select(choice.profile, &choice.keep, &choice.remove)?;
             for component in &rules.components {
                 let state = match (component.default, selection.keeps(component)) {
@@ -424,13 +427,18 @@ fn yes_or_no(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
 }
 
-fn show_matches(rows: impl Iterator<Item = String>, words: &[String]) -> Result<()> {
+fn show_matches(
+    rows: impl Iterator<Item = String>,
+    words: &[String],
+    mut output: impl Write,
+) -> Result<()> {
     let found = matches(rows, words);
     ensure!(!found.is_empty(), "no card has those words");
-    for row in found {
-        println!("{row}");
+    match writeln!(output, "{}", found.join("\n")) {
+        // The next command has read enough, for example `Select-Object -First 5`.
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        written => Ok(written?),
     }
-    Ok(())
 }
 
 /// The rows that have every word.
@@ -444,7 +452,7 @@ fn matches(rows: impl Iterator<Item = String>, words: &[String]) -> Vec<String> 
 }
 
 fn build(args: &BuildArgs) -> Result<()> {
-    let rules = load_rules(&args.choice, is_laptop(Some(&args.target)))?;
+    let rules = load_rules(&args.choice, is_laptop(&args.target)?)?;
     let selection = rules.select(args.choice.profile, &args.choice.keep, &args.choice.remove)?;
     let choices = args.system.over(Choices {
         options: InstallerOptions {
@@ -545,18 +553,21 @@ fn load_rules(choice: &Choice, laptop: bool) -> Result<Rules> {
     Ok(rules)
 }
 
-/// The driver may be for another card. A product ID alone does not say of which kind.
-fn is_laptop(target: Option<&Target>) -> bool {
-    match target {
-        Some(Target {
-            gpu: Some(name), ..
-        }) => gpu::is_laptop(name),
-        Some(Target {
-            product_id: Some(_),
-            ..
-        }) => false,
-        _ => gpu::detect().iter().any(Gpu::is_laptop),
+/// The driver may be for a card of another computer.
+fn is_laptop(target: &Target) -> Result<bool> {
+    if let Some(name) = &target.gpu {
+        return Ok(gpu::is_laptop(name));
     }
+    let Some(id) = &target.product_id else {
+        return Ok(has_laptop_card());
+    };
+    let products = Catalog::new().products()?;
+    let product = products.iter().find(|product| product.id == *id);
+    Ok(product.is_some_and(Product::is_laptop))
+}
+
+fn has_laptop_card() -> bool {
+    gpu::detect().iter().any(Gpu::is_laptop)
 }
 
 fn download_driver(target: &Target, directory: &Path) -> Result<PathBuf> {
@@ -600,6 +611,25 @@ fn local_gpu() -> Result<Gpu> {
 mod tests {
     use super::*;
     use justthedriver::{programs::Programs, tweaks::Interrupts};
+
+    #[test]
+    fn a_closed_pipe_is_not_an_error() {
+        struct Failing(io::ErrorKind);
+        impl Write for Failing {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(self.0.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let show = |words: &[String], kind| {
+            show_matches(["a card".into()].into_iter(), words, Failing(kind))
+        };
+        assert!(show(&[], io::ErrorKind::BrokenPipe).is_ok());
+        assert!(show(&[], io::ErrorKind::StorageFull).is_err());
+        assert!(show(&["other".into()], io::ErrorKind::BrokenPipe).is_err());
+    }
 
     fn typed(arguments: &[&str]) -> SystemArgs {
         let command = ["justthedriver-cli", "install", "folder"]

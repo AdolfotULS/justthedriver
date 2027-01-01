@@ -34,6 +34,7 @@ use crate::{
 const BUSY_WAIT: Duration = Duration::from_secs(60);
 const NAME: &str = "JustTheDriver";
 const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\JustTheDriver";
+const VERSION: &str = "DisplayVersion";
 const NOTIFIED: &str = "NotifiedVersion";
 const UPDATES: &str = "CheckUpdates";
 const GAME_READY: u32 = 1;
@@ -69,17 +70,47 @@ pub fn is_installed() -> bool {
     program().is_ok_and(|program| program.is_file())
 }
 
-/// Whether there is an installed copy that is not the one in use.
-pub fn has_another_copy() -> bool {
-    is_installed() && crate::program().ok() != program().ok()
+/// Whether the copy in use can replace the installed one.
+pub fn can_replace() -> bool {
+    let is_another = || Ok::<_, anyhow::Error>(!is_same_file(&crate::program()?, &program()?));
+    is_installed() && is_another().unwrap_or(false) && !has_newer(&Root::machine())
+}
+
+fn has_newer(root: &Root) -> bool {
+    let installed = root.read(UNINSTALL_KEY, VERSION).ok().flatten();
+    installed
+        .and_then(|version| version.as_text())
+        .is_some_and(|version| is_newer(&version, env!("CARGO_PKG_VERSION")))
+}
+
+/// Windows gives the path of a program as it was typed, for example in lower case.
+fn is_same_file(a: &Path, b: &Path) -> bool {
+    matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Until the whole copy is on the disk, the previous one stays.
+fn replace(source: &Path, target: &Path) -> io::Result<()> {
+    let unfinished = target.with_extension("new");
+    let replaced = fs::copy(source, &unfinished)
+        .and_then(|_| {
+            fs::File::options()
+                .write(true)
+                .open(&unfinished)?
+                .sync_all()
+        })
+        .and_then(|()| fs::rename(&unfinished, target));
+    if replaced.is_err() {
+        let _ = fs::remove_file(&unfinished);
+    }
+    replaced
 }
 
 pub fn install() -> Result<()> {
     let program = program()?;
     let current = crate::program()?;
-    if current != program {
+    if !is_same_file(&current, &program) {
         fs::create_dir_all(program.parent().context("invalid folder")?)?;
-        fs::copy(&current, &program)
+        replace(&current, &program)
             .context("could not copy the program; close the installed copy if it is open")?;
     }
     create_shortcut(&shortcut()?, &program)?;
@@ -87,7 +118,7 @@ pub fn install() -> Result<()> {
     let path = program.display();
     for (name, value) in [
         ("DisplayName", Value::text(NAME)),
-        ("DisplayVersion", Value::text(env!("CARGO_PKG_VERSION"))),
+        (VERSION, Value::text(env!("CARGO_PKG_VERSION"))),
         ("DisplayIcon", Value::text(&path.to_string())),
         (
             "UninstallString",
@@ -124,7 +155,10 @@ impl Updates {
 }
 
 pub fn enable_updates(studio: bool) -> Result<()> {
-    install()?;
+    // Another copy, maybe a newer one, is only replaced if the user chooses it.
+    if !is_installed() {
+        install()?;
+    }
     let program = program()?;
     create_task(&program, studio, false)?;
     Ok(Updates::save(&Root::machine(), studio)?)
@@ -152,8 +186,10 @@ pub fn check_updates(studio: bool) -> Result<()> {
     let notified = root
         .read(PROGRAM_KEY, NOTIFIED)?
         .and_then(|value| value.as_text());
-    let installed = gpu.driver_version.as_deref().unwrap_or("0.0");
-    if !is_newer(&latest.version, installed) || notified.as_ref() == Some(&latest.version) {
+    let installed = gpu.driver_version.as_deref();
+    if !is_newer(&latest.version, installed.unwrap_or("0.0"))
+        || notified.as_ref() == Some(&latest.version)
+    {
         return Ok(());
     }
     while is_busy() {
@@ -163,16 +199,18 @@ pub fn check_updates(studio: bool) -> Result<()> {
     let answer = MessageDialog::new()
         .set_title(NAME)
         .set_level(MessageLevel::Info)
-        .set_description(format!(
-            "There is a new NVIDIA driver: {}. You have {installed}.\n\nOpen JustTheDriver?",
-            latest.version
-        ))
+        .set_description(news(&latest.version, installed))
         .set_buttons(MessageButtons::YesNo)
         .show();
     if answer == MessageDialogResult::Yes {
         app::run().map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+fn news(latest: &str, installed: Option<&str>) -> String {
+    let installed = installed.unwrap_or("none");
+    format!("There is a new NVIDIA driver: {latest}. You have {installed}.\n\nOpen JustTheDriver?")
 }
 
 /// Whether a game or a presentation uses the whole screen.
@@ -315,6 +353,67 @@ mod tests {
             Updates::save(root, studio).unwrap();
             assert_eq!(Updates::read(root), expected);
         }
+    }
+
+    #[test]
+    fn an_older_copy_does_not_replace_a_newer_one() {
+        let hive = crate::registry::testing::Hive::default();
+        let root = &hive.root;
+        assert!(!has_newer(root));
+        for (version, expected) in [
+            ("0.1.0", false),
+            (env!("CARGO_PKG_VERSION"), false),
+            ("999.0", true),
+        ] {
+            root.write(UNINSTALL_KEY, VERSION, &Value::text(version))
+                .unwrap();
+            assert_eq!(has_newer(root), expected, "{version}");
+        }
+    }
+
+    #[test]
+    fn knows_the_same_file_in_other_letter_case() {
+        let folder = tempfile::tempdir().unwrap();
+        let [program, other] = ["Program.exe", "Other.exe"].map(|name| folder.path().join(name));
+        for path in [&program, &other] {
+            fs::write(path, "").unwrap();
+        }
+        let typed = program.to_str().unwrap().to_lowercase();
+        assert!(is_same_file(Path::new(&typed), &program));
+        assert!(!is_same_file(&other, &program));
+        assert!(!is_same_file(&folder.path().join("missing.exe"), &program));
+    }
+
+    #[test]
+    fn a_failed_copy_leaves_the_installed_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let [new, program] = ["source.exe", "program.exe"].map(|name| folder.path().join(name));
+        fs::write(&program, "old").unwrap();
+        assert!(replace(&new, &program).is_err());
+        assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+
+        fs::write(&new, "new").unwrap();
+        {
+            let _open = crate::archive::lock(&program).unwrap();
+            assert!(replace(&new, &program).is_err());
+            assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+        }
+        // The copy does not start over the installed program.
+        let unfinished = folder.path().join("program.new");
+        fs::create_dir(&unfinished).unwrap();
+        assert!(replace(&new, &program).is_err());
+        assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+        fs::remove_dir(&unfinished).unwrap();
+
+        replace(&new, &program).unwrap();
+        assert_eq!(fs::read_to_string(&program).unwrap(), "new");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn says_that_there_is_no_driver() {
+        assert!(news("621.47", Some("621.40")).contains("You have 621.40."));
+        assert!(news("621.47", None).contains("You have none."));
     }
 
     #[test]

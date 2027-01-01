@@ -40,13 +40,13 @@ On that computer the NVIDIA installer ended with `0x80070005` (access denied) ea
 
 You need 64-bit Windows 10 or 11, an NVIDIA card and about 5 GB of free space.
 
-1. Download `JustTheDriver.exe` from the [releases](https://github.com/AdolfotULS/justthedriver/releases). If there is none yet, [build it](#build-it-yourself).
+1. Download `JustTheDriver.exe` from the [releases](https://github.com/AdolfotULS/justthedriver/releases), or `justthedriver-cli.exe` for the command line. If there is none yet, [build them](#build-it-yourself).
 2. [Check the download](#check-the-download).
 3. Open it and follow the five steps: version, components, preparation, tweaks and installation.
 
 Save your work and create a restore point first. The screen can flicker or go black for some seconds while the driver is replaced. [How to go back](docs/reference.md#how-to-go-back) explains how to undo each change.
 
-To install from the command line without any questions, which accepts the NVIDIA license:
+To install with `justthedriver-cli.exe` without any questions, which accepts the NVIDIA license, run this in the folder that has it:
 
 ```powershell
 .\justthedriver-cli build --unattended --out driver
@@ -59,7 +59,7 @@ To install from the command line without any questions, which accepts the NVIDIA
 
 The programs are not signed with a paid certificate, so Windows does not know who made them. SmartScreen can say "Windows protected your PC", and the administrator prompt says "Unknown publisher". That warning means that the file is new or not common. It does not say that it is safe or dangerous, so check it yourself:
 
-1. Compare the result of this command with the line of `SHA256SUMS.txt` in the same release:
+1. Compare the result of this command with the line of `SHA256SUMS.txt` in the same release. Capital and small letters are the same:
 
    ```powershell
    Get-FileHash .\JustTheDriver.exe
