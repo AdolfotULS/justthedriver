@@ -22,7 +22,7 @@ JustTheDriver is free and open source, and it needs help from people with other 
 
 ## Status
 
-> [Version 0.2.0](https://github.com/AdolfotULS/justthedriver/releases/tag/v0.2.0) is the first public one, and it can be unstable. These results are from one desktop computer with Windows 11 and a GeForce RTX 4070 SUPER.
+> The first public versions are [published](https://github.com/AdolfotULS/justthedriver/releases), and they can be unstable. These results are from one desktop computer with Windows 11 and a GeForce RTX 4070 SUPER.
 
 | Tested | Not tested yet |
 |---|---|
