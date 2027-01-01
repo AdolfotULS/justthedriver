@@ -164,7 +164,7 @@ impl Prepared {
                 subsystem: String::new(),
                 inf: "nv_dispi.inf".into(),
             }],
-            setup: String::new(),
+            setup: "<setup><properties></properties></setup>".into(),
             presentations: String::new(),
             originals: Vec::new(),
         }

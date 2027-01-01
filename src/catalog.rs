@@ -132,7 +132,7 @@ impl Catalog {
                 "NVIDIA does not list {gpu_name:?}; choose another card or use a downloaded package"
             ),
             _ => bail!(
-                "NVIDIA lists {gpu_name:?} with several IDs ({}); use a downloaded package",
+                "NVIDIA lists {gpu_name:?} with several IDs ({}); choose one of them or use a downloaded package",
                 ids.join(", ")
             ),
         }

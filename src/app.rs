@@ -250,6 +250,8 @@ struct App {
     can_undo: bool,
     can_distrust: bool,
     installed: bool,
+    /// The installed copy is not the one in use, which can replace it.
+    other_copy: bool,
     updates: bool,
     log: Vec<String>,
     error: Option<String>,
@@ -431,6 +433,7 @@ impl App {
             can_undo: tweaks::can_undo(&Root::machine()),
             can_distrust: resign::has_trusted(&Root::machine()),
             installed: machine::is_installed(),
+            other_copy: machine::has_another_copy(),
             updates: updates != Updates::Off,
             log: Vec::new(),
             error: None,
@@ -774,6 +777,11 @@ impl App {
                     self.error = Some(format!("{error:#}"));
                     return;
                 }
+                if let Err(error) = self.choices.save(&self.folder) {
+                    self.notice = Some(format!(
+                        "These settings will not be offered next time: {error:#}"
+                    ));
+                }
                 self.restart_pending = install::restart_pending();
                 self.page = Page::Ready;
             }
@@ -850,11 +858,6 @@ impl App {
             return;
         };
         self.log.clear();
-        if let Err(error) = self.choices.save(&self.folder) {
-            self.log.push(format!(
-                "These settings will not be offered next time: {error:#}"
-            ));
-        }
         self.page = Page::Installing;
         let prepared = prepared.clone();
         let choices = self.choices.clone();
@@ -1091,13 +1094,14 @@ impl App {
                 open_in_explorer(&format!("https://github.com/{REPOSITORY}/releases/latest"));
             }
         }
-        if !self.installed {
+        if !self.installed || self.other_copy {
             ui.add_space(14.0);
-            ui.radio_value(
-                &mut self.origin,
-                Origin::Program,
-                "Install JustTheDriver on this machine",
-            );
+            let text = if self.installed {
+                "Replace the installed JustTheDriver with this one"
+            } else {
+                "Install JustTheDriver on this machine"
+            };
+            ui.radio_value(&mut self.origin, Origin::Program, text);
         }
         ui.add_space(14.0);
         let text = if self.installed {
@@ -1142,6 +1146,7 @@ impl App {
             Err(error) => self.error = Some(format!("{error:#}")),
         }
         self.installed = machine::is_installed();
+        self.other_copy = machine::has_another_copy();
     }
 
     /// A card of this computer, if the prepared driver does not know any of them.
@@ -1338,6 +1343,9 @@ impl App {
                     if self.safe_mode {
                         ui.add_space(6.0);
                         ui.colored_label(RED, install::SAFE_MODE);
+                        if self.kept.contains("nvidia-app") {
+                            ui.colored_label(RED, install::SAFE_MODE_APP);
+                        }
                     }
                 });
             });
@@ -1361,7 +1369,7 @@ impl App {
             {
                 self.error = Some(format!("{error:#}"));
             }
-            describe(&row, &component.description);
+            describe(&row, &rules.explain(component));
             if row.hovered() || row.has_focus() || row.contains_pointer() {
                 self.described = Some(component.id.clone());
             }
@@ -1402,7 +1410,7 @@ impl App {
                 .components
                 .iter()
                 .find(|component| component.id == id)
-                .map(|component| component.description.clone())
+                .map(|component| self.rules.explain(component))
                 .unwrap_or_default(),
         }
     }
@@ -1920,7 +1928,34 @@ fn processor_list(ui: &mut Ui, processors: &mut u64) {
         }
     });
     ui.add_space(6.0);
-    ui.label(format!("Hex value: 0x{processors:X}"));
+    ui.horizontal(|ui| {
+        let name = ui.label("Hex value:");
+        let id = ui.scope_id().with("mask");
+        let typed = ui.data(|data| data.get_temp::<String>(id));
+        let mut text = typed.unwrap_or_else(|| format!("0x{processors:X}"));
+        let field = ui
+            .add(TextEdit::singleline(&mut text).id(id).desired_width(150.0))
+            .labelled_by(name.id);
+        if field.changed()
+            && let Some(mask) = parse_mask(&text)
+        {
+            *processors = mask;
+        }
+        // While someone types, the text stays as it is. Later it shows the value in use.
+        let is_typing = field.has_focus();
+        ui.data_mut(|data| {
+            if is_typing {
+                data.insert_temp(id, text);
+            } else {
+                data.remove_temp::<String>(id);
+            }
+        });
+    });
+}
+
+fn parse_mask(text: &str) -> Option<u64> {
+    let text = text.trim().to_ascii_lowercase();
+    u64::from_str_radix(text.strip_prefix("0x").unwrap_or(&text), 16).ok()
 }
 
 fn describe_model(model: &Model) -> String {
@@ -2121,11 +2156,13 @@ mod tests {
             name: "NVIDIA GeForce RTX 4070 SUPER".into(),
             device_id: "2783".into(),
             driver_version: Some("621.47".into()),
+            portable: false,
         };
         let mut app = App::new(folder.to_owned(), vec![gpu]).unwrap();
         app.can_undo = false;
         app.can_distrust = false;
         app.installed = false;
+        app.other_copy = false;
         app.updates = false;
         app.studio = false;
         app.studio_driver = Some(false);
@@ -2252,6 +2289,7 @@ mod tests {
             name: "NVIDIA GeForce GTX 1080".into(),
             device_id: "1B80".into(),
             driver_version: None,
+            portable: false,
         });
         assert!(app.unsupported_card(&other).is_none());
         app.gpus.pop();
@@ -2324,10 +2362,11 @@ mod tests {
         ] {
             assert_eq!(window.get_by_label(text).accesskit_node().live(), live);
         }
-        for component in &window.state().rules.components {
+        let rules = &window.state().rules;
+        for component in &rules.components {
             let row = window.get_by_label(&component.name);
             let description = row.accesskit_node().description();
-            assert_eq!(description.as_ref(), Some(&component.description));
+            assert_eq!(description, Some(rules.explain(component)));
         }
         let app = window.state_mut();
         app.page = Page::Preparing;
@@ -2629,14 +2668,63 @@ mod tests {
         window.run_steps(5);
         click(&mut window, "Select processors");
         click(&mut window, "CPU #0");
-        window.get_by_label("Hex value: 0x1");
+        assert_eq!(window.get_by_label("Hex value:").value().unwrap(), "0x1");
         if tweaks::available_processors() != u64::MAX {
             window.get_by_label("CPU #63").click();
             window.run_steps(3);
         }
         assert_eq!(window.state().choices.interrupts.processors, 1);
+        let all = format!("{:x}", tweaks::available_processors());
+        window.get_by_label("Hex value:").focus();
+        window.run_steps(3);
+        window.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        window.run_steps(3);
+        window.get_by_label("Hex value:").type_text(&all);
+        window.run_steps(3);
+        assert_eq!(
+            window.state().choices.interrupts.processors,
+            tweaks::available_processors()
+        );
         click(&mut window, "Close");
         assert!(!window.state().choosing_processors && window.state().can_continue());
+    }
+
+    #[test]
+    fn reads_processors_in_hexadecimal() {
+        for (text, expected) in [("0xF0", Some(0xF0)), (" ff ", Some(0xFF)), ("g", None)] {
+            assert_eq!(parse_mask(text), expected);
+        }
+    }
+
+    #[test]
+    fn the_settings_are_kept_without_installing() {
+        let folder = tempfile::tempdir().unwrap();
+        let directory = folder.path().join("driver-slim");
+        fs::create_dir_all(directory.join("NVI2")).unwrap();
+        let mut app = app(folder.path());
+        app.page = Page::Tweaks;
+        let mut prepared = Prepared::sample("2783");
+        prepared.directory = directory;
+        app.prepared = Some(Arc::new(prepared));
+        app.choices.options.clean = true;
+        let mut window = window(app);
+        click(&mut window, "Next");
+        assert_eq!(window.state().error, None);
+        assert!(window.state().page == Page::Ready);
+        assert!(Choices::load(folder.path()).unwrap().unwrap().options.clean);
+    }
+
+    #[test]
+    fn another_installed_copy_can_be_replaced() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = "Replace the installed JustTheDriver with this one";
+        for other_copy in [false, true] {
+            let mut app = app(folder.path());
+            app.installed = true;
+            app.other_copy = other_copy;
+            let window = window(app);
+            assert_eq!(window.query_by_label(text).is_some(), other_copy);
+        }
     }
 
     #[test]
@@ -2650,6 +2738,8 @@ mod tests {
             click(&mut window, "All");
             let warning = window.query_by_label(install::SAFE_MODE).is_some();
             assert_eq!(warning, safe_mode);
+            let app_warning = window.query_by_label(install::SAFE_MODE_APP).is_some();
+            assert_eq!(app_warning, safe_mode);
             assert_eq!(window.state().choices.control_panel, !safe_mode);
         }
     }
@@ -2768,6 +2858,9 @@ mod tests {
                 app.unknown.insert("NewThing".into(), true);
                 app.notice = Some(UNKNOWN_FOUND.into());
                 app.safe_mode = true;
+            }
+            if name == "2-components" {
+                app.described = Some("nvidia-app".into());
             }
             if name == "14-other-card" || name == "15-small-screen" {
                 app.origin = Origin::Manual;

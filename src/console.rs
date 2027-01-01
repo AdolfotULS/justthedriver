@@ -11,6 +11,7 @@ use crate::{
     manifest::InstallerOptions,
     programs::Programs,
     slim::Prepared,
+    tweaks::InterruptPolicy,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,6 +68,10 @@ pub fn describe(choices: &Choices) -> Vec<String> {
     };
     let driver = &choices.driver;
     add(
+        !choices.options.quiet,
+        "Keeps the telemetry and the advertising of the NVIDIA installer",
+    );
+    add(
         choices.options.clean,
         "Deletes the previous NVIDIA settings",
     );
@@ -87,9 +92,16 @@ pub fn describe(choices: &Choices) -> Vec<String> {
     add(choices.control_panel, "Adds the classic Control Panel");
     add(driver.without_telemetry, "Changes the driver: no telemetry");
     if let Some(hardware) = &driver.hardware {
-        let text = format!("Changes the driver: adds the card {}", hardware.device_id);
+        let text = format!(
+            "Changes the driver: adds the card {} as \"{}\", like {}",
+            hardware.device_id, hardware.name, hardware.like
+        );
         add(true, &text);
     }
+    add(
+        driver.modifies() && driver.keep_signatures,
+        "Signs the driver with the method compatible with Easy Anti-Cheat",
+    );
     for tweak in &choices.tweaks {
         add(true, &format!("Tweak: {}", name(tweak)));
     }
@@ -98,6 +110,9 @@ pub fn describe(choices: &Choices) -> Vec<String> {
     }
     if let Some(policy) = &choices.interrupts.policy {
         add(true, &format!("Interrupt policy: {}", name(policy)));
+        let processors = choices.interrupts.processors;
+        let text = format!("Processors for the interrupts: 0x{processors:X}");
+        add(*policy == InterruptPolicy::SpecifiedProcessors, &text);
     }
     lines
 }
