@@ -1613,6 +1613,8 @@ impl App {
         let Some(prepared) = &self.prepared else {
             return;
         };
+        ui.colored_label(RED, install::EARLY_VERSION);
+        ui.add_space(10.0);
         if self.restart_pending {
             ui.colored_label(RED, install::PENDING_RESTART);
             ui.add_space(10.0);
@@ -1635,8 +1637,6 @@ impl App {
         for line in console::describe(&self.choices) {
             ui.label(format!("• {line}"));
         }
-        ui.add_space(10.0);
-        ui.label("Save your work and close your games before you continue.");
         ui.add_space(16.0);
         ui.colored_label(
             GRAY,
@@ -2235,6 +2235,20 @@ mod tests {
             assert_eq!(window.state().error.is_none(), expected);
         }
         assert!(place.join("driver-slim/setup.cfg").is_file());
+    }
+
+    #[test]
+    fn warns_that_it_can_be_unstable_before_installing() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = app(folder.path());
+        app.page = Page::Ready;
+        app.prepared = Some(Arc::new(Prepared::sample("2783")));
+        let mut window = window(app);
+        window.set_size(vec2(WINDOW.x, 424.0));
+        window.run_steps(3);
+        let warning = window.get_by_label(install::EARLY_VERSION).rect();
+        let button = window.get_by_label("Install").rect();
+        assert!(warning.bottom() < button.top());
     }
 
     #[test]

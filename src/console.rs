@@ -30,6 +30,7 @@ pub fn install(prepared: &Prepared, choices: &Choices, ask: Ask) -> Result<Outco
             || !(choices.driver.modifies() || choices.changes_system() || runs_programs),
         "this needs a terminal opened as administrator"
     );
+    println!("Warning: {}", install::EARLY_VERSION);
     for line in describe(choices) {
         println!("  {line}");
     }

@@ -53,7 +53,7 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Publish a version with a `v*` tag.
 - [x] Build without the folders of the computer that compiles.
 - [x] Changelog and release notes: what is tested, what is not and how to undo it.
-- [ ] See the notice of a new version of JustTheDriver, which needs a second release.
+- [ ] See the notice of a new version of JustTheDriver: open 0.2.0 when a newer one is published.
 - [x] Explain the SmartScreen warning.
 - [ ] Sign the programs. [The free option](docs/development.md#release) needs a published release.
 - [ ] Publish in winget and Scoop. Each build writes the manifests.

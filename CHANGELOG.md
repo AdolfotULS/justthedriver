@@ -2,6 +2,10 @@
 
 What changes in each version for the people who use it. The notes of each release are in [docs/releases](docs/releases).
 
+## 0.2.1 (2027-01-01)
+
+- The window, the command line and the single `.exe` warn, before installing, that this is an early version and it can be unstable.
+
 ## 0.2.0 (2027-01-01)
 
 First public version. It is an early version and it can be unstable.

@@ -42,6 +42,10 @@ use crate::{
 };
 
 pub const BUSY: &str = "another JustTheDriver is installing a driver";
+pub const EARLY_VERSION: &str = "This is an early version of JustTheDriver and it can be unstable. \
+     The installation can fail, or leave you with a black screen or without the NVIDIA driver. Save \
+     your work, close your games, create a restore point and keep the installer of your current \
+     driver. It comes without any warranty, and you use it at your own risk.";
 /// Whether this copy of the program is the one that blocks Windows Update now.
 static IS_BLOCKING: AtomicBool = AtomicBool::new(false);
 const NO_RESTART: &str = "-n";

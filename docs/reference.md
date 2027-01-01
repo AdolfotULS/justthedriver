@@ -10,7 +10,7 @@ Open `JustTheDriver.exe`. Windows asks for administrator rights and a window gui
 2. **Components:** what you want to keep. Each one says what it does and what it needs, and selecting it adds that too. If the package has parts that the program does not know, it shows them before continuing.
 3. **Preparation:** downloads the package, checks that NVIDIA signed it and trims it. You can cancel it.
 4. **Tweaks:** installer options and optional system changes.
-5. **Installation:** lists the options that you chose, opens the NVIDIA installer and checks which version is active afterwards.
+5. **Installation:** warns that this is an early version, lists the options that you chose, opens the NVIDIA installer and checks which version is active afterwards.
 
 Packages are stored in `JustTheDriver-drivers`, next to the program. Preparing a version again replaces its trimmed folder. What was left unfinished there, for example by a power cut, is deleted when a day has passed and you prepare another one. The last settings are stored in `JustTheDriver.json` when you leave the tweaks page, and "Use previous settings" recovers them.
 
