@@ -1,6 +1,6 @@
 # Roadmap
 
-The main features are written. What is missing is mostly testing them on real computers and publishing the first release.
+The main features are written. What is missing is mostly testing them on real computers.
 
 A marked item was checked. If it says "in tests", nobody has seen it in a real installation yet.
 
@@ -50,10 +50,10 @@ Installing changes the driver of the computer. Create a restore point first and 
 ## 4. First release
 
 - [x] Workflow that builds both programs in GitHub Actions, with their SHA-256 and a proof of origin. Checked by hand.
-- [ ] Publish a version with a `v*` tag.
+- [x] Publish a version with a `v*` tag.
 - [x] Build without the folders of the computer that compiles.
 - [x] Changelog and release notes: what is tested, what is not and how to undo it.
-- [ ] See the notice of a new version of JustTheDriver, which needs a first release.
+- [ ] See the notice of a new version of JustTheDriver, which needs a second release.
 - [x] Explain the SmartScreen warning.
 - [ ] Sign the programs. [The free option](docs/development.md#release) needs a published release.
 - [ ] Publish in winget and Scoop. Each build writes the manifests.

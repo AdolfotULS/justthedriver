@@ -8,6 +8,9 @@ Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official d
   <img src="docs/images/tweaks.png" width="32%" alt="Fourth page: the installation tweaks, each with a short explanation">
 </p>
 
+> [!WARNING]
+> **This is an early version and it can be unstable.** It replaces the graphics driver as administrator, and it was only tried on one desktop computer. An installation can fail, or leave you with a black screen or without the NVIDIA driver until you install it again. Save your work, create a restore point and keep the installer of your current driver before you use it. Do not use it on a computer that you cannot afford to repair. It comes without any warranty, and you use it at your own risk.
+
 - **Choose the driver:** Game Ready or Studio, the latest version or an older one, or a package that you already have.
 - **Choose the components:** each one has an explanation, and selecting one adds what it needs.
 - **Install the NVIDIA App, if you want it:** select "NVIDIA App" in the list of components and its parts are added. [What it brings](docs/reference.md#the-nvidia-app).
@@ -19,7 +22,7 @@ JustTheDriver is free and open source, and it needs help from people with other 
 
 ## Status
 
-> Early version. These results are from one desktop computer with Windows 11 and a GeForce RTX 4070 SUPER.
+> [Version 0.2.0](https://github.com/AdolfotULS/justthedriver/releases/tag/v0.2.0) is the first public one, and it can be unstable. These results are from one desktop computer with Windows 11 and a GeForce RTX 4070 SUPER.
 
 | Tested | Not tested yet |
 |---|---|
@@ -43,7 +46,7 @@ On that computer the NVIDIA installer ended with `0x80070005` (access denied) ea
 
 You need 64-bit Windows 10 or 11, an NVIDIA card and about 5 GB of free space.
 
-1. Download `JustTheDriver.exe` from the [releases](https://github.com/AdolfotULS/justthedriver/releases), or `justthedriver-cli.exe` for the command line. If there is none yet, [build them](#build-it-yourself).
+1. Download `JustTheDriver.exe` from the [releases](https://github.com/AdolfotULS/justthedriver/releases), or `justthedriver-cli.exe` for the command line. You can also [build them](#build-it-yourself).
 2. [Check the download](#check-the-download).
 3. Open it and follow the five steps: version, components, preparation, tweaks and installation.
 
