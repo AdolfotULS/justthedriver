@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Remove your name, user folder and other personal data from messages and pictures.
+  - type: input
+    id: version
+    attributes:
+      label: JustTheDriver version or commit
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2, build 26200
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card, and if it is a laptop
+      placeholder: GeForce RTX 4070 SUPER, desktop
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: Driver version
+      placeholder: From 617.14 to 621.47
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: Each step or command, with the options that you chose.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+      description: Include the messages of the program.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened.
+    validations:
+      required: true

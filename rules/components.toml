@@ -1,0 +1,138 @@
+schema = 2
+
+[[component]]
+id = "display-driver"
+name = "Display Driver (required)"
+folders = ["Display.Driver", "NVI2"]
+description = "The graphics card driver and the NVIDIA installer engine. The other components depend on it."
+default = "required"
+
+[[component]]
+id = "hd-audio"
+name = "HD Audio via HDMI"
+folders = ["HDAudio"]
+description = "Sends sound to a monitor or TV over HDMI or DisplayPort. You can remove it if you only use speakers or headphones connected to the computer."
+default = "keep"
+
+[[component]]
+id = "visual-cpp"
+name = "Visual C++ Runtimes"
+folders = ["MSVCRT"]
+description = "Microsoft libraries that many programs use. You probably have them already."
+default = "remove"
+
+[[component]]
+id = "physx"
+name = "PhysX"
+folders = ["PhysX"]
+description = "Physics simulation that some older games need."
+default = "keep"
+
+[[component]]
+id = "usb-c"
+name = "USB-C Driver"
+folders = ["PPC"]
+description = "Only useful if your graphics card has a USB-C port."
+default = "remove"
+
+[[component]]
+id = "frameview"
+name = "FrameView SDK"
+folders = ["FrameViewSDK"]
+description = "Measures performance for the NVIDIA App. Games do not need it."
+default = "remove"
+
+[[component]]
+id = "virtual-audio"
+name = "Virtual Audio"
+folders = ["NvVAD"]
+description = "Captures sound when you record or stream with ShadowPlay."
+default = "remove"
+
+[[component]]
+id = "telemetry"
+name = "Telemetry"
+folders = ["NvTelemetry"]
+description = "Sends usage data to NVIDIA. Only needed if you install the NVIDIA App."
+default = "remove"
+requires = ["container"]
+
+[[component]]
+id = "platform-controllers"
+name = "NV Platform Controllers"
+folders = ["NVPCF"]
+description = "Balance power between the processor and the graphics card. Without them, recent laptops stay in a low power mode. A desktop computer does not need them."
+default = "laptop"
+
+[[component]]
+id = "dlisr"
+name = "NVIDIA DLISR"
+folders = ["NvDLISR"]
+description = "Image scaling for the NVIDIA App. It is not the DLSS that games use."
+default = "remove"
+
+[[component]]
+id = "nvidia-app"
+name = "NVIDIA App"
+group = "app"
+folders = ["NvApp"]
+description = "NVIDIA's program for settings, recording and updates. Selecting it adds the components it needs, including telemetry."
+default = "remove"
+requires = ["backend", "container", "control-panel-libraries", "dlisr", "message-bus", "shadowplay", "telemetry"]
+# The installer links to these legal texts even without the app.
+keep_files = ["NvApp/Unified_EULA/", "NvApp/PrivacyPolicy/", "NvApp/FunctionalConsent_"]
+
+[[component]]
+id = "container"
+name = "NV Container"
+group = "app"
+folders = ["NvContainer"]
+description = "Service that keeps the NVIDIA App features running."
+default = "remove"
+
+[[component]]
+id = "shadowplay"
+name = "ShadowPlay"
+group = "app"
+folders = ["ShadowPlay"]
+description = "Records and streams games from the NVIDIA App."
+default = "remove"
+requires = ["container", "message-bus", "virtual-audio"]
+
+[[component]]
+id = "backend"
+name = "NV Backend"
+group = "app"
+folders = ["NvBackend"]
+description = "Looks for updates and optimizes games for the NVIDIA App."
+default = "remove"
+requires = ["container", "telemetry"]
+
+[[component]]
+id = "message-bus"
+name = "NVIDIA App MessageBus"
+group = "app"
+folders = ["NvApp.MessageBus"]
+description = "Connects the parts of the NVIDIA App with each other."
+default = "remove"
+requires = ["container"]
+
+[[component]]
+id = "control-panel-libraries"
+name = "Control Panel Libraries"
+group = "app"
+folders = ["NvCpl"]
+description = "The NVIDIA App needs them. They do not install the classic Control Panel."
+default = "remove"
+requires = ["container"]
+
+[[component]]
+id = "geforce-experience"
+name = "GeForce Experience"
+group = "app"
+folders = ["GFExperience", "GFExperience.NvStreamSrv", "NvModuleTracker", "NvvHCI", "ShieldWirelessController", "nodejs"]
+description = "Only in older drivers: the program that the NVIDIA App replaced, with its streaming and its controller drivers."
+default = "remove"
+requires = ["backend", "container", "shadowplay", "telemetry", "virtual-audio"]
+# The installer links to these legal texts even without the program.
+keep_files = ["GFExperience/EULA.html", "GFExperience/PrivacyPolicy/", "GFExperience/FunctionalConsent_"]

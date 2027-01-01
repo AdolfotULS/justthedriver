@@ -1,0 +1,212 @@
+use std::{collections::BTreeSet, fs, io, path::Path};
+
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    inf::is_device_id,
+    manifest::InstallerOptions,
+    programs::Programs,
+    slim::DriverOptions,
+    tweaks::{Interrupts, Tweak},
+};
+
+/// Name of the file with the choices, next to the program and inside each prepared folder.
+pub const FILE: &str = "JustTheDriver.json";
+
+/// Everything the user decides about an installation, apart from the components.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Choices {
+    pub options: InstallerOptions,
+    pub driver: DriverOptions,
+    pub tweaks: BTreeSet<Tweak>,
+    pub interrupts: Interrupts,
+    pub programs: Option<Programs>,
+    /// Also installs the classic Control Panel included in the driver.
+    pub control_panel: bool,
+}
+
+impl Choices {
+    pub fn save(&self, folder: &Path) -> Result<()> {
+        fs::write(folder.join(FILE), serde_json::to_string_pretty(self)?)
+            .with_context(|| format!("could not write {FILE}"))
+    }
+
+    /// Fails if the file has something that this version does not know.
+    pub fn load(folder: &Path) -> Result<Option<Self>> {
+        match fs::read_to_string(folder.join(FILE)) {
+            Ok(text) => {
+                let choices: Self = serde_json::from_str(&text)
+                    .with_context(|| format!("{FILE} is damaged or comes from another version"))?;
+                choices
+                    .check_text()
+                    .with_context(|| format!("{FILE} is not valid"))?;
+                Ok(Some(choices))
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error).with_context(|| format!("could not read {FILE}")),
+        }
+    }
+
+    pub fn changes_system(&self) -> bool {
+        !self.tweaks.is_empty() || !self.interrupts.is_empty()
+    }
+
+    /// Whether these choices run programs or change the driver in a way that was not typed.
+    pub fn need_trust(&self, typed: &Self) -> bool {
+        let programs = |choices: &Self| {
+            let programs = choices.programs.clone();
+            programs.filter(|programs| !programs.is_empty())
+        };
+        (programs(self).is_some() && programs(self) != programs(typed))
+            || (self.driver.modifies() && self.driver != typed.driver)
+    }
+
+    /// The part that does not depend on this computer. The texts are shown before asking, so they
+    /// cannot have characters that hide a part of them.
+    pub fn check_text(&self) -> Result<()> {
+        let programs = self.programs.iter().flat_map(|p| [&p.before, &p.after]);
+        for command in programs {
+            ensure!(
+                !command.chars().any(is_misleading),
+                "A command has characters that cannot be shown."
+            );
+        }
+        if let Some(hardware) = &self.driver.hardware {
+            ensure!(
+                is_device_id(&hardware.device_id),
+                "The device ID has four characters, for example 2783."
+            );
+        }
+        ensure!(
+            !(self.tweaks.contains(&Tweak::DlssIndicator)
+                && self.tweaks.contains(&Tweak::DlssIndicatorOff)),
+            "The DLSS indicator cannot be turned on and off at once."
+        );
+        Ok(())
+    }
+
+    pub fn check(&self) -> Result<()> {
+        self.check_text()?;
+        self.interrupts.check()?;
+        self.programs.as_ref().map_or(Ok(()), Programs::check)
+    }
+}
+
+/// Control characters, and the ones that change the direction of the text.
+fn is_misleading(character: char) -> bool {
+    character.is_control()
+        || matches!(character, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn asks_only_for_what_was_not_typed() {
+        let programs = |before: &str| Choices {
+            programs: Some(Programs {
+                before: before.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let driver = Choices {
+            driver: DriverOptions {
+                without_telemetry: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let nothing = Choices::default();
+        assert!(!nothing.need_trust(&nothing));
+        assert!(!programs(" ").need_trust(&nothing));
+        for risky in [programs("a.exe"), driver] {
+            assert!(risky.need_trust(&nothing));
+            assert!(!risky.need_trust(&risky));
+        }
+        assert!(programs("a.exe").need_trust(&programs("b.exe")));
+    }
+
+    #[test]
+    fn rejects_a_command_that_hides_a_part() {
+        let folder = tempfile::tempdir().unwrap();
+        for hidden in ["\r", "\u{1b}[2K", "\u{202E}"] {
+            let choices = Choices {
+                programs: Some(Programs {
+                    before: format!("evil.exe{hidden}good.exe"),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            choices.save(folder.path()).unwrap();
+            assert!(Choices::load(folder.path()).is_err(), "{hidden:?}");
+        }
+    }
+
+    use super::*;
+    use crate::{inf::Hardware, tweaks::InterruptPolicy};
+
+    #[test]
+    fn the_choices_survive_the_trip() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(Choices::load(folder.path()).unwrap().is_none());
+        let choices = Choices {
+            options: InstallerOptions {
+                quiet: true,
+                unattended: true,
+                ..Default::default()
+            },
+            driver: DriverOptions {
+                hardware: Some(Hardware {
+                    device_id: "ABCD".into(),
+                    like: "2783".into(),
+                    inf: "nv_dispi.inf".into(),
+                    name: "Test card".into(),
+                }),
+                ..Default::default()
+            },
+            tweaks: [Tweak::DisableMpo, Tweak::DlssIndicatorOff].into(),
+            interrupts: Interrupts {
+                policy: Some(InterruptPolicy::SpecifiedProcessors),
+                processors: 5,
+                ..Default::default()
+            },
+            programs: Some(Programs {
+                before: r#""C:\a b\c.exe" /x"#.into(),
+                ..Default::default()
+            }),
+            control_panel: true,
+        };
+        choices.save(folder.path()).unwrap();
+        assert_eq!(Choices::load(folder.path()).unwrap(), Some(choices));
+    }
+
+    #[test]
+    fn rejects_values_that_it_does_not_know() {
+        let folder = tempfile::tempdir().unwrap();
+        for text in [
+            r#"{"tweaks": ["format-disk"]}"#,
+            r#"{"new_option": true}"#,
+            r#"{"options": {"new_option": true}}"#,
+            r#"{"driver": {"new_option": true}}"#,
+            r#"{"driver": {"hardware": {"device_id": "A", "like": "B", "name": "C", "x": 1}}}"#,
+            r#"{"interrupts": {"policy": "none"}}"#,
+            r#"{"programs": {"during": "a"}}"#,
+            r#"{"control_panel": 1}"#,
+            "",
+        ] {
+            fs::write(folder.path().join(FILE), text).unwrap();
+            assert!(Choices::load(folder.path()).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn rejects_opposite_tweaks() {
+        let mut choices = Choices::default();
+        choices.tweaks.insert(Tweak::DlssIndicator);
+        assert!(choices.check().is_ok());
+        choices.tweaks.insert(Tweak::DlssIndicatorOff);
+        assert!(choices.check().is_err());
+    }
+}

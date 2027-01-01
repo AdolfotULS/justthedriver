@@ -1,0 +1,68 @@
+# JustTheDriver
+
+Clean NVIDIA driver installs for Windows. JustTheDriver downloads the official driver, leaves out the NVIDIA App, the telemetry client and the extras, and installs it.
+
+- **Choose the driver:** Game Ready or Studio, the latest version or an older one, or a package that you already have.
+- **Choose the components:** each one has an explanation, and selecting one adds what it needs.
+- **Install without questions:** from the window, from the command line or with a single `.exe` for your other computers.
+- **Keep the original signature:** the driver files are not modified unless you choose an option that [changes the driver](docs/reference.md#options-that-change-the-driver).
+- **Undo it:** the program stores the previous values of the system tweaks and can restore them.
+
+JustTheDriver is free and open source, and it needs help from people with other cards and computers. See [how to help](#how-to-help).
+
+## Status
+
+> Early version. These results are from one desktop computer with Windows 11 and a GeForce RTX 4070 SUPER.
+
+| Tested | Not tested yet |
+|---|---|
+| Preparing Game Ready 621.47, Studio 621.47 and 546.65, the oldest version of the list | Changing to another version, and installing a complete driver |
+| Unattended installation of the trimmed 621.47 over the same version, with the driver working after a restart | Installation with the NVIDIA window, and a clean installation |
+| Building the single `.exe` and installing with `-y` on the same computer | Installing with that `.exe` on another computer, or from a copied folder |
+| Signing a modified driver, without installing it | Installing a modified driver |
+| Writing six of the tweaks and undoing them, comparing the registry | Their effect after restarting, and disabling Ansel |
+| Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
+| Installing and uninstalling the program, with its scheduled task | The notice of a new driver, and with a game open |
+| The controls of the main pages with only the keyboard, in automatic tests | Narrator |
+| | Windows 10, laptops, small screens and an antivirus scan |
+
+On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
+
+[ROADMAP.md](ROADMAP.md) has the pending work.
+
+## Get started
+
+There are no releases yet, so you have to build it. You need 64-bit Windows 10 or 11, an NVIDIA card, about 5 GB of free space and [Rust](https://rustup.rs).
+
+```powershell
+git clone https://github.com/AdolfotULS/justthedriver
+cd justthedriver
+cargo build --release
+```
+
+Open `target\release\JustTheDriver.exe` and follow the five steps: version, components, preparation, tweaks and installation.
+
+Save your work and create a restore point first. The screen can flicker or go black for some seconds while the driver is replaced. [How to go back](docs/reference.md#how-to-go-back) explains how to undo each change.
+
+To install from the command line without any questions, which accepts the NVIDIA license:
+
+```powershell
+target\release\justthedriver-cli build --unattended --out driver
+target\release\justthedriver-cli install driver
+```
+
+[docs/reference.md](docs/reference.md) describes every option, what each one changes and the known limits.
+
+## How to help
+
+- **Try it and tell us.** A result on another card, a laptop or Windows 10 is as useful as code. Use the "Test report" issue form.
+- **Report a bug** with the card, the driver version, the Windows version and the messages of the program.
+- **Pick something from the [roadmap](ROADMAP.md).** [CONTRIBUTING.md](CONTRIBUTING.md) explains how, and [docs/development.md](docs/development.md) describes the code.
+
+Report security problems in private, as [SECURITY.md](SECURITY.md) says.
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your choice.
+
+JustTheDriver is an independent project. It is not affiliated with, sponsored by or endorsed by NVIDIA, and it does not redistribute its files. NVIDIA, GeForce and RTX are trademarks of NVIDIA Corporation. The driver is covered by the NVIDIA license.

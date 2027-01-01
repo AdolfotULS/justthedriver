@@ -1,0 +1,49 @@
+name: Test report
+description: Tell us what works or fails on your computer
+labels: [test report]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Remove your name, user folder and other personal data from messages and pictures.
+  - type: input
+    id: version
+    attributes:
+      label: JustTheDriver version or commit
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2, build 26200
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card, and if it is a laptop
+      placeholder: GeForce RTX 4070 SUPER, desktop
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: Driver version
+      placeholder: From 617.14 to 621.47
+    validations:
+      required: true
+  - type: textarea
+    id: tested
+    attributes:
+      label: What you tested
+      description: For example, a clean installation with the recommended components and "Disable MPO".
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: Say what worked and what did not, also after a restart.
+    validations:
+      required: true

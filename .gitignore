@@ -1,0 +1,7 @@
+/target
+*.exe
+*-slim/
+.download-*
+.justthedriver-*
+/JustTheDriver-drivers/
+/JustTheDriver.json
