@@ -76,7 +76,7 @@ pub fn prepare(
     storage::remove_stale(parent, SystemTime::now());
     storage::ensure_space(parent, package.size(is_removed))?;
     let staging = tempfile::Builder::new()
-        .prefix(".justthedriver-")
+        .prefix(crate::storage::UNFINISHED)
         .tempdir_in(parent)?;
 
     let extracted = package.extract(staging.path(), is_removed, progress)?;
@@ -198,7 +198,7 @@ impl Prepared {
         }
         // With the final name only when it is complete.
         let staging = tempfile::Builder::new()
-            .prefix(".justthedriver-")
+            .prefix(crate::storage::UNFINISHED)
             .tempdir_in(&self.directory)?;
         for (path, data) in &self.originals {
             fs::write(staging.path().join(file_name(path)), data)?;

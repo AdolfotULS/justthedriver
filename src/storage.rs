@@ -34,7 +34,7 @@ pub fn copy_folder(source: &Path, target: &Path, progress: &Progress) -> Result<
     ensure_space(parent, bytes)?;
 
     let staging = tempfile::Builder::new()
-        .prefix(".justthedriver-")
+        .prefix(UNFINISHED)
         .tempdir_in(parent)?;
     progress.start("Copying the folder", bytes);
     for (file, _) in &files {

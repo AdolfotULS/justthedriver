@@ -85,7 +85,7 @@ fn build_with(program: &Path, folder: &Path, target: &Path, progress: &Progress)
     storage::ensure_space(parent, bytes.min(MAX_BYTES))?;
 
     let mut output = tempfile::Builder::new()
-        .prefix(".justthedriver-")
+        .prefix(crate::storage::UNFINISHED)
         .tempfile_in(parent)?;
     let start = io::copy(&mut File::open(program)?, output.as_file_mut())?;
     output.seek(SeekFrom::Start(HEADER_MARK))?;

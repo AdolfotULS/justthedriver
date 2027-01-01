@@ -99,6 +99,7 @@ $scoop = [ordered]@{
     }
     bin = 'justthedriver-cli.exe'
     shortcuts = , @('JustTheDriver.exe', 'JustTheDriver')
+    persist = 'JustTheDriver-drivers'
     checkver = 'github'
     autoupdate = [ordered]@{
         architecture = [ordered]@{

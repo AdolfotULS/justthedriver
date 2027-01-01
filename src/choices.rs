@@ -37,16 +37,19 @@ impl Choices {
     /// Until the whole text is on the disk, the previous choices stay.
     pub fn save(&self, folder: &Path) -> Result<()> {
         let text = serde_json::to_string_pretty(self)?;
+        let unfinished = folder.join(format!("{UNFINISHED}choices"));
         let write = || -> io::Result<()> {
-            let mut file = tempfile::Builder::new()
-                .prefix(UNFINISHED)
-                .tempfile_in(folder)?;
+            let mut file = fs::File::create(&unfinished)?;
             file.write_all(text.as_bytes())?;
-            file.as_file().sync_all()?;
-            file.persist(folder.join(FILE))?;
-            Ok(())
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&unfinished, folder.join(FILE))
         };
-        write().with_context(|| format!("could not write {FILE}"))
+        let written = write();
+        if written.is_err() {
+            let _ = fs::remove_file(&unfinished);
+        }
+        written.with_context(|| format!("could not write {FILE}"))
     }
 
     /// Fails if the file has something that this version does not know.
@@ -216,6 +219,16 @@ mod tests {
             control_panel: true,
             ..Default::default()
         };
+        {
+            let mut previous = fs::File::open(folder.path().join(FILE)).unwrap();
+            changed.save(folder.path()).unwrap();
+            let text = io::read_to_string(&mut previous).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Choices>(&text).unwrap(),
+                Choices::default()
+            );
+            Choices::default().save(folder.path()).unwrap();
+        }
         {
             let _open = crate::archive::lock(&folder.path().join(FILE)).unwrap();
             assert!(changed.save(folder.path()).is_err());

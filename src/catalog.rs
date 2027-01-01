@@ -210,7 +210,7 @@ impl Catalog {
         storage::remove_stale(directory, SystemTime::now());
         storage::ensure_space(directory, total)?;
         let mut partial = tempfile::Builder::new()
-            .prefix(".justthedriver-download-")
+            .prefix(&format!("{}download-", crate::storage::UNFINISHED))
             .tempfile_in(directory)?;
         let received = progress
             .copy(&mut response.body_mut().as_reader(), partial.as_file_mut())
