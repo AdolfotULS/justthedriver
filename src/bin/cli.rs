@@ -48,10 +48,24 @@ enum Command {
         #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_DRIVERS)))]
         limit: u8,
     },
+    /// Shows the cards that NVIDIA lists, with the ID for --product-id
+    Cards {
+        /// Words of the name, for example 4070 laptop
+        words: Vec<String>,
+    },
+    /// Shows the cards that a prepared driver supports, for --like and --inf
+    SimilarCards {
+        folder: PathBuf,
+        /// Words of the name, the ID or the file
+        words: Vec<String>,
+    },
     /// Shows the components and whether they are kept
     Components {
         #[command(flatten)]
         choice: Choice,
+        /// Also shows what each one does and needs
+        #[arg(long)]
+        explain: bool,
     },
     /// Downloads the official driver and checks its signature
     Download {
@@ -132,6 +146,9 @@ struct SystemArgs {
     /// Similar card that the driver supports: its device ID, or device.subsystem.vendor
     #[arg(long, value_name = "ID", requires = "add_hardware")]
     like: Option<String>,
+    /// File of that card, if several have it, for example nv_dispi.inf
+    #[arg(long, value_name = "FILE", requires = "like")]
+    inf: Option<String>,
     /// Name that Windows shows for the added card
     #[arg(long, default_value = DEFAULT_NAME, requires = "add_hardware")]
     name: String,
@@ -198,6 +215,9 @@ struct BuildArgs {
     /// Lets an unattended installation restart the computer if it needs to
     #[arg(long, requires = "unattended")]
     restart: bool,
+    /// Leaves the telemetry and the advertising of the NVIDIA installer on
+    #[arg(long)]
+    installer_telemetry: bool,
     /// Shows the result without creating the folder
     #[arg(long)]
     dry_run: bool,
@@ -227,11 +247,30 @@ fn run(command: Command) -> Result<Outcome> {
         Command::Detect => detect(),
         Command::List { target, limit } => {
             for driver in find_drivers(&Catalog::new(), &target, limit)? {
-                println!("{}  {}", driver.version, driver.release_date_time);
+                println!(
+                    "{}  {}  {}",
+                    driver.version, driver.release_date_time, driver.details_url
+                );
             }
             Ok(())
         }
-        Command::Components { choice } => {
+        Command::Cards { words } => {
+            let products = Catalog::new().products()?;
+            show_matches(
+                products
+                    .iter()
+                    .map(|card| format!("{:<6}{}", card.id, card.name)),
+                &words,
+            )
+        }
+        Command::SimilarCards { folder, words } => show_matches(
+            Prepared::open(&folder)?
+                .models
+                .iter()
+                .map(|model| format!("{:<16}{:<16}{}", model.id(), model.inf, model.name)),
+            &words,
+        ),
+        Command::Components { choice, explain } => {
             let rules = load_rules(&choice, is_laptop(None))?;
             let selection = rules.select(choice.profile, &choice.keep, &choice.remove)?;
             for component in &rules.components {
@@ -241,6 +280,9 @@ fn run(command: Command) -> Result<Outcome> {
                     (_, false) => "removed",
                 };
                 println!("{:<25}{state:<13}{}", component.id, component.name);
+                if explain {
+                    println!("  {}\n", rules.explain(component).replace("\n\n", "\n  "));
+                }
             }
             Ok(())
         }
@@ -320,7 +362,7 @@ impl SystemArgs {
             driver.hardware = Some(Hardware {
                 device_id: device_id.clone(),
                 like: like.to_ascii_uppercase(),
-                inf: String::new(),
+                inf: self.inf.clone().unwrap_or_default(),
                 name: self.name.clone(),
             });
         }
@@ -366,14 +408,39 @@ fn detect() -> Result<()> {
     if gpus.is_empty() {
         bail!("no NVIDIA card was found");
     }
+    let laptop = gpus.iter().any(Gpu::is_laptop);
     for gpu in gpus {
         let version = gpu.driver_version.as_deref().unwrap_or("none");
         println!("{} (DEV_{}), driver {version}", gpu.name, gpu.device_id);
     }
+    println!("Laptop: {}", yes_or_no(laptop));
     if let Some(studio) = gpu::has_studio_driver() {
-        println!("Studio driver: {}", if studio { "yes" } else { "no" });
+        println!("Studio driver: {}", yes_or_no(studio));
     }
     Ok(())
+}
+
+fn yes_or_no(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
+}
+
+fn show_matches(rows: impl Iterator<Item = String>, words: &[String]) -> Result<()> {
+    let found = matches(rows, words);
+    ensure!(!found.is_empty(), "no card has those words");
+    for row in found {
+        println!("{row}");
+    }
+    Ok(())
+}
+
+/// The rows that have every word.
+fn matches(rows: impl Iterator<Item = String>, words: &[String]) -> Vec<String> {
+    let words: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    rows.filter(|row| {
+        let row = row.to_lowercase();
+        words.iter().all(|word| row.contains(word))
+    })
+    .collect()
 }
 
 fn build(args: &BuildArgs) -> Result<()> {
@@ -381,7 +448,7 @@ fn build(args: &BuildArgs) -> Result<()> {
     let selection = rules.select(args.choice.profile, &args.choice.keep, &args.choice.remove)?;
     let choices = args.system.over(Choices {
         options: InstallerOptions {
-            quiet: true,
+            quiet: !args.installer_telemetry,
             clean: args.clean,
             unattended: args.unattended,
             restart: args.restart,
@@ -584,6 +651,48 @@ mod tests {
         };
         assert_eq!(choices.programs, Some(programs));
         assert!(choices.control_panel);
+    }
+
+    #[test]
+    fn the_installer_telemetry_is_off_unless_it_is_asked_for() {
+        for (arguments, expected) in [(vec![], false), (vec!["--installer-telemetry"], true)] {
+            let command = ["justthedriver-cli", "build"].into_iter().chain(arguments);
+            let Command::Build(args) = Cli::try_parse_from(command).unwrap().command else {
+                unreachable!()
+            };
+            assert_eq!(args.installer_telemetry, expected);
+        }
+    }
+
+    #[test]
+    fn finds_the_cards_that_have_every_word() {
+        let rows = || {
+            ["GeForce RTX 4070", "GeForce RTX 4070 Laptop GPU"]
+                .map(String::from)
+                .into_iter()
+        };
+        let found = |words: &[&str]| {
+            let words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+            matches(rows(), &words).len()
+        };
+        assert_eq!(found(&[]), 2);
+        assert_eq!(found(&["laptop", "4070"]), 1);
+        assert_eq!(found(&["3080"]), 0);
+    }
+
+    #[test]
+    fn an_added_card_can_say_its_file() {
+        let choices = typed(&[
+            "--add-hardware",
+            "ABCD",
+            "--like",
+            "2783",
+            "--inf",
+            "nv_dispi.inf",
+        ])
+        .over(Choices::default())
+        .unwrap();
+        assert_eq!(choices.driver.hardware.unwrap().inf, "nv_dispi.inf");
     }
 
     #[test]

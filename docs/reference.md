@@ -7,12 +7,12 @@ Everything that JustTheDriver does and changes. The [README](../README.md) has t
 Open `JustTheDriver.exe`. Windows asks for administrator rights and a window guides you through these steps:
 
 1. **Version:** the latest driver for your card, another version or a package on disk, which you can also drop on the window. Studio drivers are included.
-2. **Components:** what you want to keep. Selecting one adds what it needs. If the package has parts that the program does not know, it shows them before continuing.
+2. **Components:** what you want to keep. Each one says what it does and what it needs, and selecting it adds that too. If the package has parts that the program does not know, it shows them before continuing.
 3. **Preparation:** downloads the package, checks that NVIDIA signed it and trims it. You can cancel it.
 4. **Tweaks:** installer options and optional system changes.
-5. **Installation:** lists what you chose, opens the NVIDIA installer and checks which version is active afterwards.
+5. **Installation:** lists the options that you chose, opens the NVIDIA installer and checks which version is active afterwards.
 
-Packages are stored in `JustTheDriver-drivers`, next to the program. Preparing a version again replaces its trimmed folder. What was left unfinished there, for example by a power cut, is deleted when a day has passed and you prepare another one. The last settings are stored in `JustTheDriver.json`.
+Packages are stored in `JustTheDriver-drivers`, next to the program. Preparing a version again replaces its trimmed folder. What was left unfinished there, for example by a power cut, is deleted when a day has passed and you prepare another one. The last settings are stored in `JustTheDriver.json` when you leave the tweaks page, and "Use previous settings" recovers them.
 
 The prepared folder has its own `JustTheDriver.json` with the choices made for it, so a copy of the folder ("Copy folder…" on the last page) installs the same way on another computer with `justthedriver-cli install`. The programs to run before and after must exist there at the same path. Only install folders from people you trust: the programs inside run as administrator.
 
@@ -20,7 +20,7 @@ The prepared folder has its own `JustTheDriver.json` with the choices made for i
 
 The first page also offers:
 
-- **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list.
+- **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list. If another copy is installed, a newer one can replace it from the same place.
 - **Notify me about new drivers:** installs the program and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
 
 `JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked.
@@ -42,7 +42,7 @@ They are applied after the installation and need a restart. The program stores t
 | Keep HDMI audio awake | Idle times of the NVIDIA audio device |
 | Message signaled interrupts (MSI) | `MSISupported` of the device |
 | Interrupt priority | `DevicePriority` of the device. "Default" removes it |
-| Interrupt policy | `DevicePolicy` of the device, and `AssignmentSetOverride` with the chosen processors. Only the first 64 can be chosen |
+| Interrupt policy | `DevicePolicy` of the device, and `AssignmentSetOverride` with the chosen processors, from a list or as a hexadecimal value. Only the first 64 can be chosen |
 | Do not start Display Container | The service changes to manual start |
 
 You can also run a program before and after the installation. Write its full path and its arguments. The program waits for each one, and if the first one fails it does not install anything.
@@ -70,7 +70,7 @@ Changing the driver breaks its Microsoft signature, so the program signs it agai
 
 ## Command line
 
-`justthedriver-cli.exe` does the same without a window, except for installing the program and its notifications:
+`justthedriver-cli.exe` prepares and installs the same drivers without a window. Only the window installs the program, notifies about new versions and recovers the previous settings:
 
 ```powershell
 justthedriver-cli build
@@ -79,9 +79,11 @@ justthedriver-cli install <package>-slim
 
 | Command | What it does |
 |---|---|
-| `detect` | Shows the NVIDIA card, the installed driver and whether it is a Studio one |
-| `list` | Shows the latest available drivers |
-| `components` | Shows the components and whether they are kept |
+| `detect` | Shows the NVIDIA card, the installed driver, whether it is a Studio one and whether the computer is a laptop |
+| `list` | Shows the latest available drivers and the page with their release notes |
+| `cards [words]` | Shows the cards that NVIDIA lists, with the ID for `--product-id` |
+| `similar-cards <folder> [words]` | Shows the cards that a prepared driver supports, for `--like` and `--inf` |
+| `components [--explain]` | Shows the components and whether they are kept. With `--explain`, also what each one does and needs |
 | `download` | Downloads the driver and checks its signature |
 | `build` | Creates the folder with the trimmed driver, without installing it |
 | `install <folder>` | Installs a prepared folder and checks the active version |
@@ -98,9 +100,10 @@ Options of `build`:
 | `--studio` | Looks for the Studio driver |
 | `--driver <version>` | Downloads that version instead of the latest one |
 | `--gpu <name>` or `--product-id <id>` | Looks for the driver of another card |
-| `--profile <name>` | Starting selection: `all`, `recommended` (default) or `minimum` |
+| `--profile <name>` | Starting selection: `all`, `recommended` (default) or `minimum`. The classic Control Panel is apart, with `--control-panel` |
 | `--keep <ids>` and `--remove <ids>` | Changes the components, separated by commas |
 | `--rules <file.toml>` | Uses your own rules |
+| `--installer-telemetry` | Leaves the telemetry and the advertising of the NVIDIA installer on |
 | `--clean` | The installer deletes your previous NVIDIA settings |
 | `--unattended` | The installer asks nothing. By using it you accept the NVIDIA license, found in `EULA.txt` |
 | `--restart` | With `--unattended`, restarts Windows at the end of the installation if it is needed |
@@ -121,7 +124,7 @@ Options of `install`. All except `--control-panel` and the last two need a termi
 | `--processors <numbers>` | The processors of `specified-processors`, from 0 and separated by commas |
 | `--run-before <command>` and `--run-after <command>` | Programs to run before and after installing |
 | `--disable-driver-telemetry` | [Changes the driver](#options-that-change-the-driver) to turn off its telemetry |
-| `--add-hardware <id> --like <id> [--name <name>]` | Changes the driver to support another card, with the settings of a similar one. `--like` also accepts `device.subsystem.vendor`, such as `2783.1435.10DE` |
+| `--add-hardware <id> --like <id> [--inf <file>] [--name <name>]` | Changes the driver to support another card, with the settings of a similar one. `--like` also accepts `device.subsystem.vendor`, such as `2783.1435.10DE` |
 | `--easy-anti-cheat` | Signs a modified driver with the method compatible with Easy Anti-Cheat |
 | `--restart` | Restarts Windows at the end if it is needed. Only for folders created with `build --unattended` |
 | `--ignore-saved` | Does not use the choices saved in the folder |
@@ -163,6 +166,7 @@ By default: the display driver, HDMI and DisplayPort audio, PhysX and the instal
 
 - `NvTelemetry64.dll` is part of the display driver and always stays. The real effect of `EnableTelemetry=false` and `NvSupportTelemetry=0` is not confirmed yet.
 - The version lookup uses undocumented NVIDIA services that can change. If that happens, use a package on disk.
+- In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The window warns about it.
 - The classic Control Panel comes with the driver, but NVIDIA does not enable it on many cards. The program adds it with DISM and it appears the next time you sign in. It cannot be added in Safe Mode. On those cards, a clean installation removes the one you had, and NVIDIA no longer updates it.
 - The window is drawn by the processor, so that it stays open while the graphics driver is replaced.
 - An interrupted download starts again.
