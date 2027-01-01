@@ -23,7 +23,7 @@ The first page also offers:
 - **Install JustTheDriver on this machine:** copies it to Program Files and adds it to the Start menu and to the installed apps list. If another copy is installed, the one that you opened can replace it from the same place, unless the installed one is newer.
 - **Notify me about new drivers:** installs the program, if it is not installed yet, and creates a scheduled task that checks once a day. Each version is mentioned only once, and the notice waits while a game or a presentation uses the whole screen. It looks for Studio drivers if that option is selected on the first page.
 
-`JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked. `--uninstall --quiet` removes it in the same way.
+`JustTheDriver.exe /install` installs the program without opening its window. It shows no messages and returns 0 if it worked. `--uninstall --quiet` removes it in the same way, with the packages that it downloaded and prepared.
 
 "Show all versions" also lets you choose another card, for example to prepare a package for another computer. Before installing, the program warns you if the driver does not support your card.
 
@@ -37,7 +37,7 @@ They are applied after the installation and need a restart. The program stores t
 |---|---|
 | DLSS indicator | `ShowDlssIndicator` of NGXCore. It is selected if the indicator is already on, and clearing it turns it off |
 | Disable MPO | `OverlayTestMode` of DWM |
-| Disable Ansel | Runs `NvCameraEnable.exe off`, included in the driver |
+| Disable Ansel | Runs `NvCameraEnable.exe off`, included in the driver. If you change to a driver without that tool, undoing the tweaks leaves Ansel as it is |
 | Disable HDCP | `RMHdcpKeyglobZero` of the card |
 | Keep HDMI audio awake | Idle times of the NVIDIA audio device |
 | Message signaled interrupts (MSI) | `MSISupported` of the device |

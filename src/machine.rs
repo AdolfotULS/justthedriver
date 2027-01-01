@@ -33,6 +33,8 @@ use crate::{
 
 const BUSY_WAIT: Duration = Duration::from_secs(60);
 const NAME: &str = "JustTheDriver";
+/// Extension of a copy of the program that is not complete yet.
+const UNFINISHED: &str = "new";
 const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\JustTheDriver";
 const VERSION: &str = "DisplayVersion";
 const NOTIFIED: &str = "NotifiedVersion";
@@ -91,7 +93,7 @@ fn is_same_file(a: &Path, b: &Path) -> bool {
 
 /// Until the whole copy is on the disk, the previous one stays.
 fn replace(source: &Path, target: &Path) -> io::Result<()> {
-    let unfinished = target.with_extension("new");
+    let unfinished = target.with_extension(UNFINISHED);
     let replaced = fs::copy(source, &unfinished)
         .and_then(|_| {
             fs::File::options()
@@ -294,7 +296,15 @@ fn ensure_closed(program: &Path) -> Result<()> {
 
 fn remove_downloads(folder: &Path) -> io::Result<()> {
     ignore_missing(fs::remove_dir_all(folder.join(app::DRIVERS_FOLDER)))?;
-    ignore_missing(fs::remove_file(folder.join(choices::FILE)))
+    // A cut can leave the unfinished ones, and Windows only deletes the folder if it is empty.
+    for file in [
+        folder.join(choices::FILE),
+        choices::unfinished(folder),
+        folder.join(NAME).with_extension(UNFINISHED),
+    ] {
+        ignore_missing(fs::remove_file(file))?;
+    }
+    Ok(())
 }
 
 fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
@@ -470,7 +480,9 @@ mod tests {
     fn removes_only_its_own_files() {
         let folder = tempfile::tempdir().unwrap();
         fs::create_dir(folder.path().join(app::DRIVERS_FOLDER)).unwrap();
-        fs::write(folder.path().join("other.txt"), "").unwrap();
+        for file in ["other.txt", "JustTheDriver.new", ".justthedriver-choices"] {
+            fs::write(folder.path().join(file), "").unwrap();
+        }
         remove_downloads(folder.path()).unwrap();
         remove_downloads(folder.path()).unwrap();
         let left: Vec<_> = fs::read_dir(folder.path()).unwrap().collect();

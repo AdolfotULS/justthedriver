@@ -74,7 +74,8 @@ pub fn restore(root: &Root) -> Result<()> {
             root.set(key, name, previous.as_ref())
                 .with_context(|| format!("could not restore {key}\\{name}"))?;
             if previous.is_none() {
-                root.delete_if_empty(key)?;
+                // An empty key changes nothing, so it must not stop the rest.
+                let _ = root.delete_if_empty(key);
             }
         }
     }

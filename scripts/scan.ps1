@@ -12,18 +12,20 @@ $status = Get-MpComputerStatus
 Write-Output "Signatures $($status.AntivirusSignatureVersion) of $($status.AntivirusSignatureLastUpdated)"
 
 # Without the remediation, the folders that the machine excludes are scanned too.
-function Test-Clean($Path) {
-    $report = & $defender -Scan -ScanType 3 -File $Path -DisableRemediation
-    Write-Host ($report -join "`n")
-    $LASTEXITCODE -eq 0
+function Invoke-Scan($Path) {
+    (& $defender -Scan -ScanType 3 -File $Path -DisableRemediation) -join "`n"
 }
 
 # The harmless file that every antivirus detects proves that the scan works. It is joined here so that
 # nobody's antivirus complains about this script.
 $sample = Join-Path $env:RUNNER_TEMP 'sample.com'
 [IO.File]::WriteAllText($sample, 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')
-if (Test-Clean $sample) { throw 'the scan does not detect the test file' }
+$report = Invoke-Scan $sample
+Write-Output $report
+# The exit code is the same when something is detected and when the scan fails.
+if ($report -notmatch 'EICAR') { throw 'the scan does not detect the test file' }
 Remove-Item $sample
 
-if (-not (Test-Clean (Resolve-Path $Folder).Path)) { throw 'Defender detects something in the programs' }
+Write-Output (Invoke-Scan (Resolve-Path $Folder).Path)
+if ($LASTEXITCODE -ne 0) { throw 'Defender detects something in the programs, or could not scan them' }
 Write-Output 'Nothing was detected in the programs'

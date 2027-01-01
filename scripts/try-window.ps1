@@ -84,15 +84,22 @@ function Save-Picture($Name) {
 }
 
 function Open-Window($File) {
-    $process = Start-Process $File -PassThru
-    $handle = Wait-Until { $process.Refresh(); if ($process.HasExited) { throw 'the program closed' }; if ($process.MainWindowHandle -ne 0) { $process.MainWindowHandle } } 'the window opens'
-    $window = [Windows.Automation.AutomationElement]::FromHandle($handle)
+    Start-Process $File
+    # The program also has a hidden window without a title, and Windows can take it for the main one.
+    $window = Wait-Until {
+        [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { $_.Current.Name -like 'JustTheDriver v*' } | Select-Object -First 1
+    } 'the window opens'
     try { $null = Wait-Until { Find-Control $window 'Next' } 'the window has its controls' 30 }
     catch {
         Show-Controls $window | Out-Host
         throw
     }
-    [pscustomobject]@{ Process = $process; Handle = $handle; Window = $window }
+    [pscustomobject]@{
+        Process = Get-Process -Id $window.Current.ProcessId
+        Handle = [IntPtr] $window.Current.NativeWindowHandle
+        Window = $window
+    }
 }
 
 function Show-Controls($Window) {
@@ -111,7 +118,7 @@ function Switch-Box($Window, $Name) {
 }
 
 function Close-Window($Opened) {
-    $null = $Opened.Process.CloseMainWindow()
+    $Opened.Window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Assert ($Opened.Process.WaitForExit(20000)) 'the window closes'
 }
 
@@ -162,7 +169,11 @@ Switch-Box $opened.Window $notify
 $null = Wait-Until { Get-ScheduledTask -TaskName JustTheDriver -ErrorAction SilentlyContinue } 'the daily check is created'
 Save-Picture 'installed'
 Start-ScheduledTask -TaskName JustTheDriver
-$null = Wait-Until { (Get-ScheduledTask -TaskName JustTheDriver).State -eq 'Ready' } 'the daily check ends'
+$neverRun = 267011
+$null = Wait-Until {
+    (Get-ScheduledTaskInfo -TaskName JustTheDriver).LastTaskResult -ne $neverRun -and
+        (Get-ScheduledTask -TaskName JustTheDriver).State -eq 'Ready'
+} 'the daily check ends'
 Assert ((Get-ScheduledTaskInfo -TaskName JustTheDriver).LastTaskResult -eq 0) 'the daily check runs'
 Close-Window $opened
 

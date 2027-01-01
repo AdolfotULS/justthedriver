@@ -196,6 +196,7 @@ impl Prepared {
         if backup.exists() {
             return Ok(());
         }
+        storage::remove_stale(&self.directory, SystemTime::now());
         // With the final name only when it is complete.
         let staging = tempfile::Builder::new()
             .prefix(crate::storage::UNFINISHED)
@@ -421,12 +422,19 @@ mod tests {
         let listed = || supports_device(directory, &DriverOptions::default(), "ABCD").unwrap();
         assert!(!listed());
         assert!(supports_device(directory, &options(), "abcd").unwrap());
+        // Left by a cut two days ago, while the original files were copied.
+        let cut = directory.join(format!("{}cut", storage::UNFINISHED));
+        let two_days = std::time::Duration::from_secs(48 * 60 * 60);
+        fs::File::create(&cut)
+            .and_then(|file| file.set_modified(SystemTime::now() - two_days))
+            .unwrap();
         // Repeating it must start again from the original files.
         for _ in 0..2 {
             let catalog = prepared.modify_driver(&options()).unwrap().unwrap().catalog;
             assert!(is_covered(&catalog, &main));
             assert!(listed());
         }
+        assert!(!cut.exists());
         // As if the computer had turned off while it wrote the catalog, and later while it deleted
         // the backup.
         fs::remove_file(directory.join(CATALOG)).unwrap();

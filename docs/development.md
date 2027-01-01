@@ -42,7 +42,7 @@ The "Release" workflow runs the same script, after every check of the CI, scans 
 
 After publishing a version:
 
-1. **winget:** download the `package-manifests` artifact of that run, check it with `winget validate --manifest <folder>` and `winget install --manifest <folder>`, and send the folder `manifests\a\AdolfotULS` to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) in a pull request.
+1. **winget:** download the `package-manifests` artifact of that run, check it with `winget validate --manifest <folder>` and `winget install --manifest <folder>`, which needs `winget settings --enable LocalManifestFiles` once in a terminal opened as administrator, and send the folder `manifests\a\AdolfotULS` to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) in a pull request.
 2. **Scoop:** try `scoop install <folder>\justthedriver.json`, prepare a driver and check that the folder of drivers stays after an update (the saved options do not), and send the file to [ScoopInstaller/Extras](https://github.com/ScoopInstaller/Extras), which asks first for an issue with the package request.
 3. **Signature:** the [SignPath Foundation](https://signpath.org/terms) signs open source programs for free. It only accepts projects that already have a release, asks for two-step verification in GitHub and for a "Code signing policy" section in the README, and somebody has to approve each signature.
 

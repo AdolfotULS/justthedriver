@@ -2,7 +2,7 @@ use std::{
     collections::BTreeSet,
     fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -33,13 +33,20 @@ pub struct Choices {
     pub control_panel: bool,
 }
 
+/// Its name until it is complete. Only a cut leaves it.
+pub fn unfinished(folder: &Path) -> PathBuf {
+    folder.join(format!("{UNFINISHED}choices"))
+}
+
 impl Choices {
     /// Until the whole text is on the disk, the previous choices stay.
     pub fn save(&self, folder: &Path) -> Result<()> {
         let text = serde_json::to_string_pretty(self)?;
-        let unfinished = folder.join(format!("{UNFINISHED}choices"));
+        let unfinished = unfinished(folder);
         let write = || -> io::Result<()> {
-            let mut file = fs::File::create(&unfinished)?;
+            // Another program could have left a link there, and this one may run as administrator.
+            let _ = fs::remove_file(&unfinished);
+            let mut file = fs::File::create_new(&unfinished)?;
             file.write_all(text.as_bytes())?;
             file.sync_all()?;
             drop(file);
@@ -237,7 +244,13 @@ mod tests {
             Choices::load(folder.path()).unwrap(),
             Some(Choices::default())
         );
+        // Left by a cut, with another name for the same file, as a link would be.
+        let other = folder.path().join("other");
+        fs::write(&other, "other").unwrap();
+        fs::hard_link(&other, unfinished(folder.path())).unwrap();
         changed.save(folder.path()).unwrap();
+        assert_eq!(fs::read_to_string(&other).unwrap(), "other");
+        fs::remove_file(other).unwrap();
         assert_eq!(Choices::load(folder.path()).unwrap(), Some(changed));
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }

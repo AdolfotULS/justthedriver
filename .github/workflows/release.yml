@@ -1,6 +1,6 @@
 name: Release
 
-# By hand it only leaves the programs as an artifact of the run. A tag such as v0.2.0 publishes them.
+# By hand it only leaves the programs and the package manifests as artifacts of the run. A tag such as v0.2.0 publishes them.
 on:
   workflow_dispatch:
   push:
