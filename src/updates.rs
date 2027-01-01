@@ -75,7 +75,7 @@ pub fn restore(root: &Root) -> Result<()> {
                 .with_context(|| format!("could not restore {key}\\{name}"))?;
         }
     }
-    Ok(root.delete(PROGRAM_KEY, JOURNAL)?)
+    Ok(root.forget(PROGRAM_KEY, JOURNAL)?)
 }
 
 #[cfg(test)]
@@ -115,7 +115,7 @@ mod tests {
         };
         assert!(fails().is_err());
         assert_eq!(values(root), original);
-        assert_eq!(root.read(PROGRAM_KEY, JOURNAL).unwrap(), None);
+        assert!(!root.has_key(PROGRAM_KEY));
     }
 
     #[test]

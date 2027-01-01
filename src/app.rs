@@ -839,7 +839,7 @@ impl App {
                 repaint.request_repaint();
             };
             let result = install::install(&prepared, &choices, &report);
-            let _ = sender.send(Message::Installed(result));
+            let _ = sender.send(Message::Installed(result.map(|_| ())));
         });
     }
 

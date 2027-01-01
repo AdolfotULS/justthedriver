@@ -117,7 +117,7 @@ pub fn has_trusted(root: &Root) -> bool {
 
 pub fn distrust(root: &Root) -> Result<()> {
     powershell::run(DISTRUST, &[]).context("could not remove the certificates")?;
-    Ok(root.delete(PROGRAM_KEY, TRUSTED)?)
+    Ok(root.forget(PROGRAM_KEY, TRUSTED)?)
 }
 
 fn collect_files(folder: &Path, files: &mut Vec<PathBuf>) -> Result<()> {

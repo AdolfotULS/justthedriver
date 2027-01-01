@@ -48,9 +48,39 @@ const RESTART_NEEDED: u32 = 1;
 pub const SAFE_MODE: &str = "Windows is in Safe Mode, where the classic Control Panel cannot be \
      installed. Clear it, or restart Windows normally.";
 
+/// How an installation that left the driver active ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Completed,
+    /// The NVIDIA installer reported an error.
+    InstallerFailed,
+}
+
+impl Outcome {
+    /// For scripts. 1 is any other error and 2 is a wrong command line.
+    pub fn exit_code(self) -> u8 {
+        match self {
+            Self::Completed => 0,
+            Self::InstallerFailed => 3,
+        }
+    }
+
+    pub fn from_exit_code(code: u32) -> Option<Self> {
+        [Self::Completed, Self::InstallerFailed]
+            .into_iter()
+            .find(|outcome| u32::from(outcome.exit_code()) == code)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Installed {
+    restart_needed: bool,
+    outcome: Outcome,
+}
+
 /// Everything after the preparation: runs the programs of the user, changes the driver, installs
 /// it and applies the tweaks.
-pub fn install(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) -> Result<()> {
+pub fn install(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) -> Result<Outcome> {
     choices.check()?;
     ensure!(!(choices.control_panel && is_safe_mode()), SAFE_MODE);
     // The programs of the user may remove the driver that works, so this goes before them.
@@ -59,11 +89,11 @@ pub fn install(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) 
     let _turn = Turn::take().context(BUSY)?;
     prepared.configure(choices.options)?;
     let install = || without_windows_update(report, || install_driver(prepared, choices, report));
-    let restart_needed = match &choices.programs {
+    let installed = match &choices.programs {
         Some(programs) => programs.around(report, install)?,
         None => install()?,
     };
-    if restart_needed && choices.options.restarts() {
+    if installed.restart_needed && choices.options.restarts() {
         let shutdown = system_program("shutdown.exe")?;
         let code = run_elevated(&shutdown, "/r /t 60", &prepared.directory, SW_HIDE)?;
         ensure!(code == 0, "could not restart Windows (code {code})");
@@ -73,7 +103,7 @@ pub fn install(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) 
                 .into(),
         );
     }
-    Ok(())
+    Ok(installed.outcome)
 }
 
 /// Whether the package can be installed on a computer with these cards.
@@ -161,13 +191,25 @@ pub fn recover() -> Result<()> {
         "an installation was cut short and Windows Update still does not install drivers; open \
          JustTheDriver as administrator to restore it"
     );
-    updates::restore(&root)
+    updates::restore(&root)?;
+    if is_administrator() {
+        root.delete_if_empty(tweaks::PROGRAM_KEY)?;
+    }
+    Ok(())
 }
 
-/// Whether Windows must restart, or `None` if the driver was not installed.
-fn restart_after(code: u32, active: bool, can_restart: bool) -> Option<bool> {
+/// What the code of the NVIDIA installer means, or `None` if the driver was not installed.
+fn judge(code: u32, active: bool, can_restart: bool) -> Option<Installed> {
     let restart_needed = code == RESTART_NEEDED;
-    (active || (restart_needed && can_restart)).then_some(restart_needed)
+    let outcome = if code == 0 || restart_needed {
+        Outcome::Completed
+    } else {
+        Outcome::InstallerFailed
+    };
+    (active || (restart_needed && can_restart)).then_some(Installed {
+        restart_needed,
+        outcome,
+    })
 }
 
 /// The installer uses small codes of its own and the error codes of Windows, which have a text.
@@ -183,8 +225,11 @@ fn describe_code(code: u32) -> String {
     }
 }
 
-/// Returns whether a restart is needed to finish.
-fn install_driver(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) -> Result<bool> {
+fn install_driver(
+    prepared: &Prepared,
+    choices: &Choices,
+    report: &dyn Fn(String),
+) -> Result<Installed> {
     let driver = &choices.driver;
     if driver.modifies() {
         report("Modifying and signing the driver…".into());
@@ -197,7 +242,7 @@ fn install_driver(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String
     });
     // Leaves the folder as NVIDIA made it, ready to be installed again with other options.
     let restored = prepared.modify_driver(&DriverOptions::default());
-    let mut restart_needed = installed?;
+    let mut installed = installed?;
     let mut problems = Vec::new();
     if let Err(error) = restored {
         problems.push(format!("its folder could not be restored: {error:#}"));
@@ -205,7 +250,7 @@ fn install_driver(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String
     if choices.changes_system() {
         match tweaks::apply(&Root::machine(), &choices.tweaks, &choices.interrupts) {
             Ok(changed) => {
-                restart_needed |= changed;
+                installed.restart_needed |= changed;
                 report("Tweaks applied. Restart the computer to activate them.".into());
             }
             Err(error) => problems.push(format!("a tweak failed: {error:#}")),
@@ -222,7 +267,7 @@ fn install_driver(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String
          to run at the end, it was not run",
         problems.join("; ")
     );
-    Ok(restart_needed)
+    Ok(installed)
 }
 
 pub fn is_safe_mode() -> bool {
@@ -238,7 +283,11 @@ pub fn is_administrator() -> bool {
     unsafe { IsUserAnAdmin() != 0 }
 }
 
-fn run_installer(directory: &Path, choices: &Choices, report: &dyn Fn(String)) -> Result<bool> {
+fn run_installer(
+    directory: &Path,
+    choices: &Choices,
+    report: &dyn Fn(String),
+) -> Result<Installed> {
     let directory = std::path::absolute(directory)?;
     let setup = directory.join("setup.exe");
     signature::verify_nvidia(&setup)?;
@@ -250,15 +299,14 @@ fn run_installer(directory: &Path, choices: &Choices, report: &dyn Fn(String)) -
     let active = gpu::detect()
         .into_iter()
         .any(|gpu| gpu.driver_version.as_ref() == Some(&expected));
-    let restart_needed =
-        restart_after(code, active, choices.options.restarts()).with_context(|| {
-            format!(
-                "driver {expected} is not active ({}): the installation was cancelled or \
+    let installed = judge(code, active, choices.options.restarts()).with_context(|| {
+        format!(
+            "driver {expected} is not active ({}): the installation was cancelled or \
                  failed, or a restart is needed. The remaining steps were not done. If a restart \
                  activates it, install it again to finish them",
-                describe_code(code)
-            )
-        })?;
+            describe_code(code)
+        )
+    })?;
     if code == 0 {
         report(format!("Driver {expected} installed"));
     } else if !active {
@@ -270,7 +318,7 @@ fn run_installer(directory: &Path, choices: &Choices, report: &dyn Fn(String)) -
             describe_code(code)
         ));
     }
-    Ok(restart_needed)
+    Ok(installed)
 }
 
 fn install_panel(directory: &Path, report: &dyn Fn(String)) -> Result<()> {
@@ -511,17 +559,35 @@ mod tests {
 
     #[test]
     fn an_inactive_driver_only_counts_if_windows_can_restart() {
+        use Outcome::{Completed, InstallerFailed};
         for (code, active, can_restart, expected) in [
-            (0, true, false, Some(false)),
-            (1, true, false, Some(true)),
-            (1, true, true, Some(true)),
-            (1, false, true, Some(true)),
+            (0, true, false, Some((false, Completed))),
+            (1, true, false, Some((true, Completed))),
+            (1, true, true, Some((true, Completed))),
+            (1, false, true, Some((true, Completed))),
             (1, false, false, None),
             (0, false, true, None),
             (5, false, true, None),
-            (5, true, true, Some(false)),
+            (5, true, true, Some((false, InstallerFailed))),
+            (0x8007_0005, true, false, Some((false, InstallerFailed))),
         ] {
-            assert_eq!(restart_after(code, active, can_restart), expected);
+            let expected = expected.map(|(restart_needed, outcome)| Installed {
+                restart_needed,
+                outcome,
+            });
+            assert_eq!(judge(code, active, can_restart), expected, "{code}");
+        }
+    }
+
+    #[test]
+    fn scripts_can_tell_how_it_ended() {
+        for (outcome, code) in [(Outcome::Completed, 0), (Outcome::InstallerFailed, 3)] {
+            assert_eq!(outcome.exit_code(), code);
+            assert_eq!(Outcome::from_exit_code(code.into()), Some(outcome));
+        }
+        // Any error, and a wrong command line.
+        for code in [1, 2, 0xC000_013A] {
+            assert_eq!(Outcome::from_exit_code(code), None);
         }
     }
 

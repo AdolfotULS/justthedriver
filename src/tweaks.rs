@@ -163,7 +163,7 @@ pub fn undo(root: &Root) -> Result<()> {
         }
     }
     if problems.is_empty() {
-        return Ok(root.delete(PROGRAM_KEY, JOURNAL)?);
+        return Ok(root.forget(PROGRAM_KEY, JOURNAL)?);
     }
     save(root, &journal)?;
     bail!("{}", problems.join("; "))
@@ -372,7 +372,7 @@ mod tests {
         let dlss = root.read(NGX_KEY, DLSS_INDICATOR).unwrap();
         assert_eq!(dlss, Some(Value::dword(7)));
         assert_eq!(hdcp(), None);
-        assert!(!can_undo(root));
+        assert!(!can_undo(root) && !root.has_key(PROGRAM_KEY));
     }
 
     #[test]

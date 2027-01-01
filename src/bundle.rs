@@ -29,7 +29,7 @@ use crate::{
     archive::{self, Embedded, Package},
     choices::Choices,
     console::{self, Ask},
-    install::{self, BUSY, Turn},
+    install::{self, BUSY, Outcome, Turn},
     progress::Progress,
     slim::Prepared,
     storage,
@@ -243,8 +243,7 @@ pub fn run() -> Option<ExitCode> {
             let folder = program.parent().context("invalid folder")?;
             let arguments = if yes { "-y" } else { "" };
             let code = install::run_elevated(&program, arguments, folder, SW_SHOWNORMAL)?;
-            ensure!(code == 0, "the installation was not completed");
-            return Ok(());
+            return Outcome::from_exit_code(code).context("the installation was not completed");
         }
         install_bundle(&program, &description, yes)
     });
@@ -255,14 +254,10 @@ pub fn run() -> Option<ExitCode> {
         println!("Press Enter to close this window.");
         let _ = io::stdin().read_line(&mut String::new());
     }
-    Some(if result.is_ok() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
+    Some(result.map_or(ExitCode::FAILURE, |outcome| outcome.exit_code().into()))
 }
 
-fn install_bundle(program: &Path, description: &Description, yes: bool) -> Result<()> {
+fn install_bundle(program: &Path, description: &Description, yes: bool) -> Result<Outcome> {
     println!(
         "NVIDIA driver {}, prepared with JustTheDriver",
         description.version
