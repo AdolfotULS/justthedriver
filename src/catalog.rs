@@ -7,7 +7,11 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use quick_xml::{Reader, events::Event};
 use serde::Deserialize;
-use ureq::{Agent, http::Uri};
+use ureq::{
+    Agent,
+    http::Uri,
+    tls::{RootCerts, TlsConfig, TlsProvider},
+};
 
 use crate::{manifest::attribute, progress::Progress, signature, storage};
 
@@ -77,6 +81,12 @@ impl Catalog {
                 env!("CARGO_PKG_VERSION")
             ))
             .https_only(true)
+            .tls_config(
+                TlsConfig::builder()
+                    .provider(TlsProvider::NativeTls)
+                    .root_certs(RootCerts::PlatformVerifier)
+                    .build(),
+            )
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
             // Without this, a connection that dies in a download waits forever.
