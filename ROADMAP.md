@@ -48,7 +48,7 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Pin the GitHub Actions to exact commits.
 - [ ] **Help wanted:** use the whole window with Narrator or another screen reader ([#9](https://github.com/AdolfotULS/justthedriver/issues/9)).
 - [x] Open, install and uninstall the program on a real desktop, and start its daily check, in each change. That machine has no NVIDIA card.
-- [ ] Small screens: 1366×768 with 150 % scaling ([#11](https://github.com/AdolfotULS/justthedriver/issues/11)). The first page fits with less room than that; the others were only drawn in tests.
+- [x] Small screens: every page was used with the room of a 1366×768 screen at 150 % ([#11](https://github.com/AdolfotULS/justthedriver/issues/11)). The first page fits with less.
 - [x] Scan the programs with Microsoft Defender in each build. It detects nothing.
 
 ## 4. First release

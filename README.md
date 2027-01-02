@@ -36,7 +36,7 @@ JustTheDriver is free and open source, and it needs help from people with other 
 | Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
 | Installing and uninstalling the program, with its daily check. The notice of a new driver, which waits while a window uses the whole screen | The notice with a real game open |
 | The controls of the main pages with only the keyboard, in automatic tests | Narrator |
-| The first page on small screens, down to 640×480, and dropping a file on it, on a test machine without an NVIDIA card | The other pages on a real small screen, and dropping a file from Explorer |
+| Every page with the room of a 1366×768 screen at 150 %, on the real computer. The first page on small screens, down to 640×480, and dropping a file on it, on a test machine without an NVIDIA card | Dropping a file from Explorer |
 | A scan of both programs with Microsoft Defender in each build | Other antivirus programs |
 | | Windows 10 and laptops |
 
