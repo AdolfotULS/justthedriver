@@ -2,7 +2,7 @@
 
 What changes in each version for the people who use it. The notes of each release are in [docs/releases](docs/releases).
 
-## Not released yet
+## 0.2.2 (2027-01-02)
 
 Fixes found by installing drivers on a real computer:
 
