@@ -2,6 +2,11 @@
 
 What changes in each version for the people who use it. The notes of each release are in [docs/releases](docs/releases).
 
+## 0.2.3 (2027-01-02)
+
+- The NVIDIA installer ended with the error `0x80070005` when another application had opened JustTheDriver and Windows isolated it, as with some from the Microsoft Store. The program now notices it as administrator, and says how to open it instead of starting an installation that fails halfway.
+- The notice of a new driver opens above the other windows. Before, it could stay hidden behind them.
+
 ## 0.2.2 (2027-01-02)
 
 Fixes found by installing drivers on a real computer:

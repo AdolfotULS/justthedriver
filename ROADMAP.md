@@ -14,16 +14,18 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Secure Boot: no code integrity events (3076 or 3077) about the driver after a restart.
 - [x] Change to an older and to a newer version: 621.47, 621.40 and 621.47 again.
 - [x] Unattended clean installation.
-- [ ] Clean installation with the NVIDIA window. It left the card without a driver before the fix, and was not repeated.
+- [x] Clean installation with the NVIDIA window.
 - [x] Installation with the NVIDIA App 11.0.9, which opens.
 - [ ] Sound over HDMI and DisplayPort with the trimmed driver. Windows shows the devices working, but nobody listened to them.
 - [ ] Each tweak after restarting Windows. Applying and undoing them was checked, and two of them after restarting only the card.
 - [ ] Classic Control Panel after signing in again.
 - [x] A driver without telemetry, signed by JustTheDriver, and going back to the original.
 - [ ] The method compatible with Easy Anti-Cheat. Windows shows its warning, and nobody has accepted it yet.
-- [ ] The notice of a new driver, and with a full screen game open.
-- [ ] Programs that run before and after the installation, and the automatic restart.
-- [ ] Installing from a copied folder, and with the single `.exe` on a computer without JustTheDriver.
+- [x] The notice of a new driver. It waits while a window uses the whole screen, and appears once for each version.
+- [ ] The notice with a real full screen game open.
+- [x] Programs that run before and after the installation, and installing from a copied folder.
+- [ ] The automatic restart.
+- [ ] Installing with the single `.exe` on a computer without JustTheDriver.
 - [ ] Dropping a package on the window from Explorer. The real window takes a file that another program drops on it.
 - [ ] Safe Mode: the warning about the classic Control Panel, and the steps of "How to go back".
 - [ ] **Help wanted:** Windows 10 ([#7](https://github.com/AdolfotULS/justthedriver/issues/7)).

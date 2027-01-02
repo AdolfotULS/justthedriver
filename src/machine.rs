@@ -3,7 +3,7 @@ use std::{
     fs, io,
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    ptr::null,
+    ptr::{null, null_mut},
     thread,
     time::Duration,
 };
@@ -15,9 +15,12 @@ use windows_sys::Win32::{
         DELETE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_DELAY_UNTIL_REBOOT,
         MoveFileExW,
     },
-    UI::Shell::{
-        QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
-        QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+    UI::{
+        Shell::{
+            QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+            QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+        },
+        WindowsAndMessaging::{IDYES, MB_ICONINFORMATION, MB_TOPMOST, MB_YESNO, MessageBoxW},
     },
 };
 
@@ -203,16 +206,17 @@ pub fn check_updates(studio: bool) -> Result<()> {
         thread::sleep(BUSY_WAIT);
     }
     root.write(PROGRAM_KEY, NOTIFIED, &Value::text(&latest.version))?;
-    let answer = MessageDialog::new()
-        .set_title(NAME)
-        .set_level(MessageLevel::Info)
-        .set_description(news(&latest.version, installed))
-        .set_buttons(MessageButtons::YesNo)
-        .show();
-    if answer == MessageDialogResult::Yes {
+    if ask_on_top(NAME, &news(&latest.version, installed)) {
         app::run().map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+/// Windows opens the messages of a scheduled task behind the other windows, where nobody sees them.
+fn ask_on_top(title: &str, text: &str) -> bool {
+    let (title, text) = (wide(title), wide(text));
+    let style = MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST;
+    unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), style) == IDYES }
 }
 
 fn news(latest: &str, installed: Option<&str>) -> String {
@@ -361,6 +365,27 @@ pub fn is_newer(candidate: &str, installed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GWL_EXSTYLE, GetWindowLongW, IDNO, PostMessageW, WM_COMMAND, WS_EX_TOPMOST,
+    };
+
+    #[test]
+    fn the_notice_opens_above_the_other_windows() {
+        let title = format!("JustTheDriver test {}", std::process::id());
+        let name = wide(&title);
+        let notice = thread::spawn(move || ask_on_top(&title, "This closes by itself"));
+        let window = (0..500)
+            .find_map(|_| {
+                thread::sleep(Duration::from_millis(10));
+                let window = unsafe { FindWindowW(null(), name.as_ptr()) };
+                (!window.is_null()).then_some(window)
+            })
+            .expect("the notice did not open");
+        let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+        unsafe { PostMessageW(window, WM_COMMAND, IDNO as usize, 0) };
+        assert!(!notice.join().unwrap());
+        assert_ne!(style & WS_EX_TOPMOST, 0);
+    }
 
     #[test]
     fn remembers_which_drivers_it_looks_for() {

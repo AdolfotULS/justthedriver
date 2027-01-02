@@ -64,7 +64,7 @@ What we measured on one computer with Windows 11 (build 26200), with the same us
 | Task Scheduler, outside of it | Works | 0 | 0 |
 
 - It is not a permission: another key with the same permissions can be written, and a handle that Windows opened with full access still cannot write.
-- It is not `UCPD.sys`, which we suspected before. It is loaded in both cases, and its code does not appear in the calls that are denied.
+- It is not `UCPD.sys`, which we suspected before. It is loaded in both cases, and its code is practically absent from the calls that are denied.
 - It is not every packaged application. What Windows Terminal opens can write in that key.
 
 The driver and the sound are already installed when it happens. A clean installation is worse: the error comes after the installer removes the previous driver, and it stops there without installing the new one.
@@ -74,6 +74,7 @@ For that reason the program opens that key for writing before anything else, and
 If the installer fails for another reason after a clean installation removed the driver, the program opens it again without the clean option.
 
 To test real installations from a packaged tool, start them with Task Scheduler, with the highest privileges.
+
 ## The catalog of a modified driver
 
 Windows only installs the driver without a warning if the catalog has every file that the `.inf` lists:

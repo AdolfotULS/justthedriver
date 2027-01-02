@@ -587,6 +587,12 @@ mod tests {
     }
 
     #[test]
+    fn asks_windows_for_the_right_to_write() {
+        let writable = Root::machine().check_writable("SOFTWARE").is_ok();
+        assert_eq!(writable, is_administrator() && check_isolation().is_ok());
+    }
+
+    #[test]
     fn refuses_an_isolated_registry() {
         let denied = || Err(io::Error::from_raw_os_error(5));
         let error = judge_isolation(true, denied()).unwrap_err();
