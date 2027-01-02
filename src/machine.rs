@@ -391,7 +391,8 @@ pub fn is_newer(candidate: &str, installed: &str) -> bool {
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GWL_EXSTYLE, GetWindowLongW, IDNO, PostMessageW, WM_COMMAND,
+        FindWindowW, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, IDNO, PostMessageW,
+        WM_COMMAND,
     };
 
     #[test]
@@ -408,10 +409,13 @@ mod tests {
             style & WS_EX_TOPMOST != 0
         });
         assert!(!window.is_null(), "the notice did not open");
+        let owner = unsafe { GetWindow(window, GW_OWNER) };
         unsafe { PostMessageW(window, WM_COMMAND, IDNO as usize, 0) };
         assert!(!notice.join().unwrap());
         assert!(on_top);
+        assert!(!owner.is_null(), "Windows can ignore the style alone");
     }
+
     #[test]
     fn remembers_which_drivers_it_looks_for() {
         let hive = crate::registry::testing::Hive::default();
