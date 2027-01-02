@@ -133,6 +133,8 @@ pub fn detect() -> Vec<Gpu> {
     for_each_device(DIGCF_PRESENT | DIGCF_ALLCLASSES, null(), |property| {
         gpus.extend(read_gpu(property, portable));
     });
+    // The first one is the card that the program works with.
+    gpus.sort_by_key(|gpu| gpu.driver_version.is_none());
     gpus
 }
 

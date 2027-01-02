@@ -28,9 +28,9 @@ JustTheDriver is free and open source, and it needs help from people with other 
 |---|---|
 | Preparing Game Ready 621.47, with and without the NVIDIA App, Studio 621.47 and 546.65, the oldest version of the list | Installing a complete driver, with every component |
 | Unattended installation of the trimmed 621.47 over the same version, with the driver working after a restart. Changing to 621.40 and back, and installing the NVIDIA App | Changing between versions that are further apart |
-| The NVIDIA window up to the installation, and an unattended clean installation | A clean installation with the NVIDIA window |
+| The NVIDIA window, and an unattended clean installation | A clean installation with the NVIDIA window since its fix: before, it left the card without a driver |
 | Building the single `.exe` and installing with `-y` on the same computer | Installing with that `.exe` on another computer, or from a copied folder |
-| Installing a driver without telemetry, signed on this computer, and going back to the original | A modified driver with a game that has anti-cheat, the method compatible with Easy Anti-Cheat, and adding a card |
+| Installing a driver without telemetry, and one with an added card ID, signed on this computer, and going back to the original | A modified driver with a game that has anti-cheat, the method compatible with Easy Anti-Cheat, and a card that the driver does not list |
 | Applying the tweaks and undoing them, comparing the registry. Message signaled interrupts and disabling Ansel, checked after restarting the card | The visible effect of the others, and all of them after restarting Windows |
 | Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
 | Installing and uninstalling the program, with its daily check | The notice of a new driver, and with a game open |

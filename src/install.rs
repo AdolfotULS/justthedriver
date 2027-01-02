@@ -49,6 +49,8 @@ pub const EARLY_VERSION: &str = "This is an early version of JustTheDriver and i
      driver. It comes without any warranty, and you use it at your own risk.";
 /// Whether this copy of the program is the one that blocks Windows Update now.
 static IS_BLOCKING: AtomicBool = AtomicBool::new(false);
+/// Where Windows keeps the catalog of each installed driver.
+const DRIVER_CATALOGS: &str = r"CatRoot\{F750E6C3-38EE-11D1-85E5-00C04FC295EE}";
 const NO_RESTART: &str = "-n";
 const RESTART_NEEDED: u32 = 1;
 pub const SAFE_MODE: &str = "Windows is in Safe Mode, where the classic Control Panel cannot be \
@@ -313,24 +315,24 @@ fn has_driver(gpus: &[Gpu]) -> bool {
     gpus.iter().any(|gpu| gpu.driver_version.is_some())
 }
 
-/// Whether a card uses the driver of this folder. The version does not tell a modified driver from
-/// the original, which stays in use when Windows rejects the other one.
-fn uses_driver_of(directory: &Path) -> Result<bool> {
-    let installed = gpu::driver_infs()
-        .iter()
-        .filter_map(|name| fs::read(folders::windows().ok()?.join("INF").join(name)).ok())
-        .collect::<Vec<_>>();
-    has_any_inf(&directory.join("Display.Driver"), &installed)
-}
-
-fn has_any_inf(driver: &Path, installed: &[Vec<u8>]) -> Result<bool> {
-    for entry in fs::read_dir(driver)? {
-        let path = entry?.path();
-        let is_inf = path
-            .extension()
-            .is_some_and(|kind| kind.eq_ignore_ascii_case("inf"));
-        if is_inf && installed.contains(&fs::read(path)?) {
-            return Ok(true);
+/// Whether a card uses the modified driver. The version does not tell it from the original, which
+/// stays in use when Windows rejects the other one.
+fn uses_modified(prepared: &Prepared) -> Result<bool> {
+    let (information, catalogs) = (
+        folders::windows()?.join("INF"),
+        folders::system()?.join(DRIVER_CATALOGS),
+    );
+    for name in gpu::driver_infs() {
+        let name = Path::new(&name);
+        for path in [
+            information.join(name),
+            catalogs.join(name.with_extension("cat")),
+        ] {
+            if let Ok(installed) = fs::read(path)
+                && prepared.has_modified(&installed)?
+            {
+                return Ok(true);
+            }
         }
     }
     Ok(false)
@@ -367,17 +369,25 @@ fn run_installer(
             clean: false,
             ..choices.options
         })?;
-        code = open()?;
+        let second = open();
+        prepared.configure(choices.options)?;
+        code = second?;
     }
-    let active = gpu::detect()
-        .into_iter()
+    let gpus = gpu::detect();
+    let active = gpus
+        .iter()
         .any(|gpu| gpu.driver_version.as_ref() == Some(&expected))
-        && (!modified || uses_driver_of(&directory)?);
+        && (!modified || uses_modified(prepared)?);
+    let advice = if had_driver && !has_driver(&gpus) {
+        ". The card has no driver now: install an original one, without the clean option"
+    } else {
+        ""
+    };
     let installed = judge(code, active, choices.options.restarts()).with_context(|| {
         format!(
             "{kind} {expected} is not active ({}): the installation was cancelled or \
                  failed, or a restart is needed. The remaining steps were not done. If a restart \
-                 activates it, install it again to finish them",
+                 activates it, install it again to finish them{advice}",
             describe_code(code)
         )
     })?;
@@ -728,15 +738,5 @@ mod tests {
         assert!(run_installer(&prepared, &Choices::default(), &|_| ()).is_err());
         fs::write(directory.path().join("setup.exe"), "MZ").unwrap();
         assert!(run_installer(&prepared, &Choices::default(), &|_| ()).is_err());
-    }
-
-    #[test]
-    fn tells_the_modified_driver_from_the_original() {
-        let driver = tempfile::tempdir().unwrap();
-        fs::write(driver.path().join("nv_dispi.inf"), "modified").unwrap();
-        fs::write(driver.path().join("other.cat"), "original").unwrap();
-        let uses = |installed: &str| has_any_inf(driver.path(), &[installed.into()]).unwrap();
-        assert!(uses("modified"));
-        assert!(!uses("original"));
     }
 }

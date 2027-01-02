@@ -14,7 +14,7 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Secure Boot: no code integrity events (3076 or 3077) about the driver after a restart.
 - [x] Change to an older and to a newer version: 621.47, 621.40 and 621.47 again.
 - [x] Unattended clean installation.
-- [ ] Clean installation with the NVIDIA window. Its pages were checked up to the installation.
+- [ ] Clean installation with the NVIDIA window. It left the card without a driver before the fix, and was not repeated.
 - [x] Installation with the NVIDIA App 11.0.9, which opens.
 - [ ] Sound over HDMI and DisplayPort with the trimmed driver. Windows shows the devices working, but nobody listened to them.
 - [ ] Each tweak after restarting Windows. Applying and undoing them was checked, and two of them after restarting only the card.

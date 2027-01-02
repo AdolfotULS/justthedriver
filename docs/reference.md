@@ -65,7 +65,7 @@ Changing the driver breaks its Microsoft signature, so the program signs it agai
 - It creates a certificate for that installation. The key exists only in memory and is discarded after signing.
 - Windows then trusts that certificate, which is added to `Root` and `TrustedPublisher`. "Remove certificates" on the first page removes it.
 - Programs such as `nvlddmkm.sys` are not modified and keep their own signature.
-- "Use method compatible with Easy Anti-Cheat" leaves those programs out of the new signature, so only the original one counts. Because of that, Windows warns that it cannot verify the publisher, and the installation waits until you answer, also if it is unattended. If you refuse, the driver you had stays.
+- "Use method compatible with Easy Anti-Cheat" leaves those programs out of the new signature, so only the original one counts. Because of that, Windows warns that it cannot verify the publisher, and the installation waits until you answer, also if it is unattended. If you refuse, the driver you had stays, unless a clean installation already removed it.
 - Some games with anti-cheat may still reject a modified driver.
 
 ## Command line
@@ -104,7 +104,7 @@ Options of `build`:
 | `--keep <ids>` and `--remove <ids>` | Changes the components, separated by commas |
 | `--rules <file.toml>` | Uses your own rules |
 | `--installer-telemetry` | Leaves the telemetry and the advertising of the NVIDIA installer on |
-| `--clean` | The installer deletes your previous NVIDIA settings. The NVIDIA App stays if it was installed |
+| `--clean` | The installer deletes your previous NVIDIA settings. |
 | `--unattended` | The installer asks nothing. By using it you accept the NVIDIA license, found in `EULA.txt` |
 | `--restart` | With `--unattended`, restarts Windows at the end of the installation if it is needed |
 | `--remove-unknown <folders>` | Removes folders that the rules do not know, separated by commas |
