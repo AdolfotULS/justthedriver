@@ -63,6 +63,19 @@ What we know from one computer with Windows 11 (build 26200):
 
 The driver and the sound are already installed when it happens, so the program checks the active version and returns 3.
 
+A clean installation is different: the error comes after the installer removes the previous driver, and it stops there without installing the new one. When that leaves the card without a driver, the program opens the installer again without the clean option.
+
+## The catalog of a modified driver
+
+Windows only installs the driver without a warning if the catalog has every file that the `.inf` lists:
+
+- By SHA-1, besides SHA-256. Without it, Windows finds no signature and rejects the driver (`0x800B0100`). `WinVerifyTrust` accepts the catalog anyway, so it is not enough as a check.
+- As Windows installs them. The package has compressed files, such as `nvngx_dlssd.dl_`, and the catalog needs the hash of their content. If one is missing, Windows says that it cannot verify the publisher (`0xE000024B`).
+
+The method compatible with Easy Anti-Cheat leaves files out on purpose, so that warning always appears with it.
+
+To check a signed driver without installing it on the card, trust its certificate and run `pnputil /add-driver` as administrator. `C:\Windows\INF\setupapi.dev.log` has the reason if Windows rejects it. Remove the driver and the certificate afterwards.
+
 ## Dependencies
 
 - The "Dependencies" workflow looks for known vulnerabilities in every change and each week. [deny.toml](../deny.toml) limits it to what the Windows programs use.

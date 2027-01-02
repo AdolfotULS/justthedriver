@@ -2,6 +2,15 @@
 
 What changes in each version for the people who use it. The notes of each release are in [docs/releases](docs/releases).
 
+## Not released yet
+
+Fixes found by installing drivers on a real computer:
+
+- A modified driver, without telemetry or with an added card, is now installed. Before, Windows rejected its signature, and the original driver stayed although the program said that it had worked.
+- A clean installation no longer leaves the computer without a driver when the NVIDIA installer stops after removing the previous one.
+- The program finds the card when it has no NVIDIA driver.
+- The method compatible with Easy Anti-Cheat says that Windows shows a warning.
+
 ## 0.2.1 (2027-01-01)
 
 - The window, the command line and the single `.exe` warn, before installing, that this is an early version and it can be unstable.

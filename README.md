@@ -26,11 +26,12 @@ JustTheDriver is free and open source, and it needs help from people with other 
 
 | Tested | Not tested yet |
 |---|---|
-| Preparing Game Ready 621.47, with and without the NVIDIA App, Studio 621.47 and 546.65, the oldest version of the list | Changing to another version, and installing a complete driver or the NVIDIA App |
-| Unattended installation of the trimmed 621.47 over the same version, with the driver working after a restart | Installation with the NVIDIA window, and a clean installation |
+| Preparing Game Ready 621.47, with and without the NVIDIA App, Studio 621.47 and 546.65, the oldest version of the list | Installing a complete driver, with every component |
+| Unattended installation of the trimmed 621.47 over the same version, with the driver working after a restart. Changing to 621.40 and back, and installing the NVIDIA App | Changing between versions that are further apart |
+| The NVIDIA window up to the installation, and an unattended clean installation | A clean installation with the NVIDIA window |
 | Building the single `.exe` and installing with `-y` on the same computer | Installing with that `.exe` on another computer, or from a copied folder |
-| Signing a modified driver, without installing it | Installing a modified driver |
-| Writing six of the tweaks and undoing them, comparing the registry | Their effect after restarting, and disabling Ansel |
+| Installing a driver without telemetry, signed on this computer, and going back to the original | A modified driver with a game that has anti-cheat, the method compatible with Easy Anti-Cheat, and adding a card |
+| Applying the tweaks and undoing them, comparing the registry. Message signaled interrupts and disabling Ansel, checked after restarting the card | The visible effect of the others, and all of them after restarting Windows |
 | Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
 | Installing and uninstalling the program, with its daily check | The notice of a new driver, and with a game open |
 | The controls of the main pages with only the keyboard, in automatic tests | Narrator |
@@ -38,7 +39,7 @@ JustTheDriver is free and open source, and it needs help from people with other 
 | A scan of both programs with Microsoft Defender in each build | Other antivirus programs |
 | | Windows 10 and laptops |
 
-On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
+On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. In a clean installation it also stops the NVIDIA installer after it removes the previous driver, so the program opens it again to install the new one. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
 
 [ROADMAP.md](ROADMAP.md) has the pending work, and [CHANGELOG.md](CHANGELOG.md) what changes in each version.
 

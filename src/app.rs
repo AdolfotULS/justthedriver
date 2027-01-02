@@ -1298,7 +1298,12 @@ impl App {
                     &mut self.choices.driver.keep_signatures,
                     "Use method compatible with Easy Anti-Cheat",
                 );
-                explain(ui, "Keeps the original signature of the driver programs.");
+                explain(
+                    ui,
+                    "Keeps the original signature of the driver programs. Windows warns that it \
+                     cannot verify the publisher and waits for your answer, also in an \
+                     unattended installation.",
+                );
                 ui.colored_label(RED, SIGNATURE_WARNING);
             });
         });

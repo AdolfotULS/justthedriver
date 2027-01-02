@@ -34,6 +34,7 @@ use crate::{
     folders,
     gpu::{self, Gpu},
     inf,
+    manifest::InstallerOptions,
     registry::Root,
     resign,
     signature::{self, wide},
@@ -254,7 +255,7 @@ fn install_driver(
         if let Some(signed) = signed {
             resign::trust(&Root::machine(), &signed)?;
         }
-        run_installer(&prepared.directory, choices, report)
+        run_installer(prepared, choices, report)
     });
     // Leaves the folder as NVIDIA made it, ready to be installed again with other options.
     let restored = prepared.modify_driver(&DriverOptions::default());
@@ -303,25 +304,78 @@ pub fn is_administrator() -> bool {
     unsafe { IsUserAnAdmin() != 0 }
 }
 
+/// Whether a clean installation removed the driver and stopped before installing the new one.
+fn lost_driver(options: InstallerOptions, code: u32, had_driver: bool, gpus: &[Gpu]) -> bool {
+    options.clean && code != RESTART_NEEDED && had_driver && !has_driver(gpus)
+}
+
+fn has_driver(gpus: &[Gpu]) -> bool {
+    gpus.iter().any(|gpu| gpu.driver_version.is_some())
+}
+
+/// Whether a card uses the driver of this folder. The version does not tell a modified driver from
+/// the original, which stays in use when Windows rejects the other one.
+fn uses_driver_of(directory: &Path) -> Result<bool> {
+    let installed = gpu::driver_infs()
+        .iter()
+        .filter_map(|name| fs::read(folders::windows().ok()?.join("INF").join(name)).ok())
+        .collect::<Vec<_>>();
+    has_any_inf(&directory.join("Display.Driver"), &installed)
+}
+
+fn has_any_inf(driver: &Path, installed: &[Vec<u8>]) -> Result<bool> {
+    for entry in fs::read_dir(driver)? {
+        let path = entry?.path();
+        let is_inf = path
+            .extension()
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("inf"));
+        if is_inf && installed.contains(&fs::read(path)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn run_installer(
-    directory: &Path,
+    prepared: &Prepared,
     choices: &Choices,
     report: &dyn Fn(String),
 ) -> Result<Installed> {
-    let directory = std::path::absolute(directory)?;
+    let directory = std::path::absolute(&prepared.directory)?;
     let setup = directory.join("setup.exe");
     signature::verify_nvidia(&setup)?;
     let expected = package_version(&directory)?;
+    let modified = choices.driver.modifies();
+    let kind = if modified {
+        "the modified driver"
+    } else {
+        "driver"
+    };
 
     report(format!("Opening the NVIDIA installer {expected}…"));
     // There are steps left, so only this program may restart Windows.
-    let code = run_elevated(&setup, NO_RESTART, &directory, SW_SHOWNORMAL)?;
+    let had_driver = has_driver(&gpu::detect());
+    let open = || run_elevated(&setup, NO_RESTART, &directory, SW_SHOWNORMAL);
+    let mut code = open()?;
+    if lost_driver(choices.options, code, had_driver, &gpu::detect()) {
+        report(format!(
+            "The NVIDIA installer removed the previous driver and stopped ({}). Opening it again \
+             to install the new one…",
+            describe_code(code)
+        ));
+        prepared.configure(InstallerOptions {
+            clean: false,
+            ..choices.options
+        })?;
+        code = open()?;
+    }
     let active = gpu::detect()
         .into_iter()
-        .any(|gpu| gpu.driver_version.as_ref() == Some(&expected));
+        .any(|gpu| gpu.driver_version.as_ref() == Some(&expected))
+        && (!modified || uses_driver_of(&directory)?);
     let installed = judge(code, active, choices.options.restarts()).with_context(|| {
         format!(
-            "driver {expected} is not active ({}): the installation was cancelled or \
+            "{kind} {expected} is not active ({}): the installation was cancelled or \
                  failed, or a restart is needed. The remaining steps were not done. If a restart \
                  activates it, install it again to finish them",
             describe_code(code)
@@ -468,6 +522,39 @@ pub fn run_elevated(program: &Path, arguments: &str, directory: &Path, show: i32
 mod tests {
     use super::*;
     use crate::{inf::Hardware, programs::Programs};
+
+    #[test]
+    fn notices_a_clean_installation_that_left_no_driver() {
+        let card = |driver: Option<&str>| {
+            [Gpu {
+                name: "Card".into(),
+                device_id: "2783".into(),
+                driver_version: driver.map(str::to_owned),
+                portable: false,
+            }]
+        };
+        let options = |clean| InstallerOptions {
+            clean,
+            ..Default::default()
+        };
+        let denied = 0x8007_0005;
+        assert!(lost_driver(options(true), denied, true, &card(None)));
+        // Cancelled before it removed anything, or without a driver from the start.
+        assert!(!lost_driver(
+            options(true),
+            denied,
+            true,
+            &card(Some("621.40"))
+        ));
+        assert!(!lost_driver(options(true), denied, false, &card(None)));
+        assert!(!lost_driver(options(false), denied, true, &card(None)));
+        assert!(!lost_driver(
+            options(true),
+            RESTART_NEEDED,
+            true,
+            &card(None)
+        ));
+    }
 
     #[test]
     fn needs_a_supported_card_and_the_panel() {
@@ -636,8 +723,20 @@ mod tests {
     #[test]
     fn refuses_a_folder_without_a_signed_installer() {
         let directory = tempfile::tempdir().unwrap();
-        assert!(run_installer(directory.path(), &Choices::default(), &|_| ()).is_err());
+        let mut prepared = Prepared::sample("2783");
+        prepared.directory = directory.path().into();
+        assert!(run_installer(&prepared, &Choices::default(), &|_| ()).is_err());
         fs::write(directory.path().join("setup.exe"), "MZ").unwrap();
-        assert!(run_installer(directory.path(), &Choices::default(), &|_| ()).is_err());
+        assert!(run_installer(&prepared, &Choices::default(), &|_| ()).is_err());
+    }
+
+    #[test]
+    fn tells_the_modified_driver_from_the_original() {
+        let driver = tempfile::tempdir().unwrap();
+        fs::write(driver.path().join("nv_dispi.inf"), "modified").unwrap();
+        fs::write(driver.path().join("other.cat"), "original").unwrap();
+        let uses = |installed: &str| has_any_inf(driver.path(), &[installed.into()]).unwrap();
+        assert!(uses("modified"));
+        assert!(!uses("original"));
     }
 }
