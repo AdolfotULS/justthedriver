@@ -39,8 +39,7 @@ JustTheDriver is free and open source, and it needs help from people with other 
 | A scan of both programs with Microsoft Defender in each build | Other antivirus programs |
 | | Windows 10 and laptops |
 
-On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. In a clean installation it also stops the NVIDIA installer after it removes the previous driver, so the program opens it again to install the new one. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
-
+In earlier tests on that computer the NVIDIA installer ended with `0x80070005` (access denied). [The cause](docs/development.md#the-0x80070005-error) was how the tests were started: from a packaged application that isolates the registry. The complete NVIDIA package fails there in the same way, and both end without errors outside of it. The program now notices it and does not install. Open it from File Explorer, the Start menu or a normal terminal.
 [ROADMAP.md](ROADMAP.md) has the pending work, and [CHANGELOG.md](CHANGELOG.md) what changes in each version.
 
 ## Get started

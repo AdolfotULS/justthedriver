@@ -51,6 +51,10 @@ pub const EARLY_VERSION: &str = "This is an early version of JustTheDriver and i
 static IS_BLOCKING: AtomicBool = AtomicBool::new(false);
 /// Where Windows keeps the catalog of each installed driver.
 const DRIVER_CATALOGS: &str = r"CatRoot\{F750E6C3-38EE-11D1-85E5-00C04FC295EE}";
+const ISOLATED: &str = "Windows does not let JustTheDriver write in HKLM\\SOFTWARE, so the NVIDIA \
+     installer would fail halfway and could leave you without a driver. This happens when another \
+     application opens JustTheDriver and Windows isolates it, as with some from the Microsoft \
+     Store. Close it and open it from File Explorer or the Start menu";
 const NO_RESTART: &str = "-n";
 const RESTART_NEEDED: u32 = 1;
 pub const SAFE_MODE: &str = "Windows is in Safe Mode, where the classic Control Panel cannot be \
@@ -96,6 +100,7 @@ pub fn install(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) 
     // The programs of the user may remove the driver that works, so this goes before them.
     signature::verify_nvidia(&prepared.directory.join("setup.exe"))?;
     check_support(prepared, choices, &gpu::detect())?;
+    check_isolation()?;
     let _turn = Turn::take().context(BUSY)?;
     prepared.configure(choices.options)?;
     let install = || without_windows_update(report, || install_driver(prepared, choices, report));
@@ -114,6 +119,21 @@ pub fn install(prepared: &Prepared, choices: &Choices, report: &dyn Fn(String)) 
         );
     }
     Ok(installed.outcome)
+}
+
+/// Applications with their own copy of the registry pass it on to the programs that they open, also
+/// as administrator. The NVIDIA installer fails there after removing the previous driver.
+pub fn check_isolation() -> Result<()> {
+    judge_isolation(
+        is_administrator(),
+        Root::machine().check_writable("SOFTWARE"),
+    )
+}
+
+fn judge_isolation(administrator: bool, writable: io::Result<()>) -> Result<()> {
+    let denied = writable.is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied);
+    ensure!(!(administrator && denied), ISOLATED);
+    Ok(())
 }
 
 /// Whether the package can be installed on a computer with these cards.
@@ -564,6 +584,17 @@ mod tests {
             true,
             &card(None)
         ));
+    }
+
+    #[test]
+    fn refuses_an_isolated_registry() {
+        let denied = || Err(io::Error::from_raw_os_error(5));
+        let error = judge_isolation(true, denied()).unwrap_err();
+        assert!(error.to_string().contains("File Explorer"), "{error:#}");
+        // Without administrator rights it is the normal answer, and the installer asks for them.
+        assert!(judge_isolation(false, denied()).is_ok());
+        assert!(judge_isolation(true, Ok(())).is_ok());
+        assert!(judge_isolation(true, Err(io::Error::from_raw_os_error(2))).is_ok());
     }
 
     #[test]

@@ -34,7 +34,7 @@ Installing changes the driver of the computer. Create a restore point first and 
 
 ## 2. Open problems
 
-- [ ] On one computer, the NVIDIA installer ends with `0x80070005` after installing the driver, because Windows does not let it open `HKLM\SOFTWARE` for writing. Find out what blocks the key and if the complete NVIDIA package fails in the same way. [What is known](docs/development.md#the-0x80070005-error).
+- [x] The NVIDIA installer ended with `0x80070005` on one computer. The tests were started from a packaged application that isolates the registry, and the complete NVIDIA package fails there too. The program now refuses to install in that case. [The evidence](docs/development.md#the-0x80070005-error).
 - [x] An empty `HKLM\SOFTWARE\JustTheDriver` key stayed after an installation. Checked in tests.
 - [x] Confirm the exit codes of the NVIDIA installer. NVIDIA documents 1 as "a restart is needed" [for its data center drivers](docs/development.md#exit-codes-of-the-nvidia-installer).
 - [x] An unattended installation ended with exit code 0 when the NVIDIA installer reported an error but the driver was active. It is now 3, [with the other codes](docs/reference.md#command-line). Checked in tests.

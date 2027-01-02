@@ -313,7 +313,10 @@ pub fn run() -> eframe::Result {
             app.load_drivers(&creation.egui_ctx);
             app.look_for_new_program(&creation.egui_ctx);
             app.accept_files(creation);
-            app.error = install::recover().err().map(|error| format!("{error:#}"));
+            app.error = install::recover()
+                .and_then(|()| install::check_isolation())
+                .err()
+                .map(|error| format!("{error:#}"));
             Ok(Box::new(app))
         }),
     )
