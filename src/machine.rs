@@ -10,18 +10,24 @@ use std::{
 
 use anyhow::{Context, Result};
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-use windows_sys::Win32::{
-    Storage::FileSystem::{
-        DELETE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_DELAY_UNTIL_REBOOT,
-        MoveFileExW,
-    },
-    UI::{
-        Shell::{
-            QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
-            QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+use windows_sys::{
+    Win32::{
+        Storage::FileSystem::{
+            DELETE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW,
         },
-        WindowsAndMessaging::{IDYES, MB_ICONINFORMATION, MB_TOPMOST, MB_YESNO, MessageBoxW},
+        UI::{
+            Shell::{
+                QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+                QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+            },
+            WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, IDYES, MB_ICONINFORMATION, MB_TOPMOST, MB_YESNO,
+                MessageBoxW, WS_EX_TOPMOST, WS_POPUP,
+            },
+        },
     },
+    core::w,
 };
 
 use crate::{
@@ -213,10 +219,29 @@ pub fn check_updates(studio: bool) -> Result<()> {
 }
 
 /// Windows opens the messages of a scheduled task behind the other windows, where nobody sees them.
+/// It sometimes ignores `MB_TOPMOST`, but a message always stays above the window that owns it.
 fn ask_on_top(title: &str, text: &str) -> bool {
     let (title, text) = (wide(title), wide(text));
     let style = MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST;
-    unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), style) == IDYES }
+    unsafe {
+        let owner = CreateWindowExW(
+            WS_EX_TOPMOST,
+            w!("STATIC"),
+            null(),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        let answer = MessageBoxW(owner, text.as_ptr(), title.as_ptr(), style);
+        DestroyWindow(owner);
+        answer == IDYES
+    }
 }
 
 fn news(latest: &str, installed: Option<&str>) -> String {
@@ -366,7 +391,7 @@ pub fn is_newer(candidate: &str, installed: &str) -> bool {
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GWL_EXSTYLE, GetWindowLongW, IDNO, PostMessageW, WM_COMMAND, WS_EX_TOPMOST,
+        FindWindowW, GWL_EXSTYLE, GetWindowLongW, IDNO, PostMessageW, WM_COMMAND,
     };
 
     #[test]
@@ -374,19 +399,19 @@ mod tests {
         let title = format!("JustTheDriver test {}", std::process::id());
         let name = wide(&title);
         let notice = thread::spawn(move || ask_on_top(&title, "This closes by itself"));
-        let window = (0..500)
-            .find_map(|_| {
-                thread::sleep(Duration::from_millis(10));
-                let window = unsafe { FindWindowW(null(), name.as_ptr()) };
-                (!window.is_null()).then_some(window)
-            })
-            .expect("the notice did not open");
-        let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+        let mut window = null_mut();
+        // Windows raises the notice after creating it.
+        let on_top = (0..500).any(|_| {
+            thread::sleep(Duration::from_millis(10));
+            window = unsafe { FindWindowW(null(), name.as_ptr()) };
+            let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+            style & WS_EX_TOPMOST != 0
+        });
+        assert!(!window.is_null(), "the notice did not open");
         unsafe { PostMessageW(window, WM_COMMAND, IDNO as usize, 0) };
         assert!(!notice.join().unwrap());
-        assert_ne!(style & WS_EX_TOPMOST, 0);
+        assert!(on_top);
     }
-
     #[test]
     fn remembers_which_drivers_it_looks_for() {
         let hive = crate::registry::testing::Hive::default();
