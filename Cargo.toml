@@ -1,6 +1,6 @@
 [package]
 name = "justthedriver"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 description = "Downloads, trims and installs the official NVIDIA driver with only the components that you choose"
 license = "MIT OR Apache-2.0"

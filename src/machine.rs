@@ -3,22 +3,31 @@ use std::{
     fs, io,
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    ptr::null,
+    ptr::{null, null_mut},
     thread,
     time::Duration,
 };
 
 use anyhow::{Context, Result};
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-use windows_sys::Win32::{
-    Storage::FileSystem::{
-        DELETE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_DELAY_UNTIL_REBOOT,
-        MoveFileExW,
+use windows_sys::{
+    Win32::{
+        Storage::FileSystem::{
+            DELETE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW,
+        },
+        UI::{
+            Shell::{
+                QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+                QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+            },
+            WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, IDYES, MB_ICONINFORMATION, MB_TOPMOST, MB_YESNO,
+                MessageBoxW, WS_EX_TOPMOST, WS_POPUP,
+            },
+        },
     },
-    UI::Shell::{
-        QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
-        QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
-    },
+    core::w,
 };
 
 use crate::{
@@ -203,16 +212,36 @@ pub fn check_updates(studio: bool) -> Result<()> {
         thread::sleep(BUSY_WAIT);
     }
     root.write(PROGRAM_KEY, NOTIFIED, &Value::text(&latest.version))?;
-    let answer = MessageDialog::new()
-        .set_title(NAME)
-        .set_level(MessageLevel::Info)
-        .set_description(news(&latest.version, installed))
-        .set_buttons(MessageButtons::YesNo)
-        .show();
-    if answer == MessageDialogResult::Yes {
+    if ask_on_top(NAME, &news(&latest.version, installed)) {
         app::run().map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+/// Windows opens the messages of a scheduled task behind the other windows, where nobody sees them.
+/// It sometimes ignores `MB_TOPMOST`, but a message always stays above the window that owns it.
+fn ask_on_top(title: &str, text: &str) -> bool {
+    let (title, text) = (wide(title), wide(text));
+    let style = MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST;
+    unsafe {
+        let owner = CreateWindowExW(
+            WS_EX_TOPMOST,
+            w!("STATIC"),
+            null(),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        let answer = MessageBoxW(owner, text.as_ptr(), title.as_ptr(), style);
+        DestroyWindow(owner);
+        answer == IDYES
+    }
 }
 
 fn news(latest: &str, installed: Option<&str>) -> String {
@@ -361,6 +390,31 @@ pub fn is_newer(candidate: &str, installed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, IDNO, PostMessageW,
+        WM_COMMAND,
+    };
+
+    #[test]
+    fn the_notice_opens_above_the_other_windows() {
+        let title = format!("JustTheDriver test {}", std::process::id());
+        let name = wide(&title);
+        let notice = thread::spawn(move || ask_on_top(&title, "This closes by itself"));
+        let mut window = null_mut();
+        // Windows raises the notice after creating it.
+        let on_top = (0..500).any(|_| {
+            thread::sleep(Duration::from_millis(10));
+            window = unsafe { FindWindowW(null(), name.as_ptr()) };
+            let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+            style & WS_EX_TOPMOST != 0
+        });
+        assert!(!window.is_null(), "the notice did not open");
+        let owner = unsafe { GetWindow(window, GW_OWNER) };
+        unsafe { PostMessageW(window, WM_COMMAND, IDNO as usize, 0) };
+        assert!(!notice.join().unwrap());
+        assert!(on_top);
+        assert!(!owner.is_null(), "Windows can ignore the style alone");
+    }
 
     #[test]
     fn remembers_which_drivers_it_looks_for() {

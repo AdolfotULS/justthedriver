@@ -28,18 +28,19 @@ JustTheDriver is free and open source, and it needs help from people with other 
 |---|---|
 | Preparing Game Ready 621.47, with and without the NVIDIA App, Studio 621.47 and 546.65, the oldest version of the list | Installing a complete driver, with every component |
 | Unattended installation of the trimmed 621.47 over the same version, with the driver working after a restart. Changing to 621.40 and back, and installing the NVIDIA App | Changing between versions that are further apart |
-| The NVIDIA window, and an unattended clean installation | A clean installation with the NVIDIA window since its fix: before, it left the card without a driver |
-| Building the single `.exe` and installing with `-y` on the same computer | Installing with that `.exe` on another computer, or from a copied folder |
+| A clean installation, unattended and with the NVIDIA window | |
+| Building the single `.exe` and installing with `-y` on the same computer | Installing with that `.exe` on another computer |
 | Installing a driver without telemetry, and one with an added card ID, signed on this computer, and going back to the original | A modified driver with a game that has anti-cheat, the method compatible with Easy Anti-Cheat, and a card that the driver does not list |
 | Applying the tweaks and undoing them, comparing the registry. Message signaled interrupts and disabling Ansel, checked after restarting the card | The visible effect of the others, and all of them after restarting Windows |
+| Installing from a copied folder, with programs that run before and after | The automatic restart |
 | Blocking the drivers of Windows Update and restoring the values, also after a real installation | |
-| Installing and uninstalling the program, with its daily check | The notice of a new driver, and with a game open |
+| Installing and uninstalling the program, with its daily check. The notice of a new driver, which waits while a window uses the whole screen | The notice with a real game open |
 | The controls of the main pages with only the keyboard, in automatic tests | Narrator |
-| The first page on small screens, down to 640×480, and dropping a file on it, on a test machine without an NVIDIA card | The other pages on a real small screen, and dropping a file from Explorer |
+| Every page with the room of a 1366×768 screen at 150 %, on the real computer. The first page on small screens, down to 640×480, and dropping a file on it, on a test machine without an NVIDIA card | Dropping a file from Explorer |
 | A scan of both programs with Microsoft Defender in each build | Other antivirus programs |
 | | Windows 10 and laptops |
 
-On that computer the NVIDIA installer ended with `0x80070005` (access denied) each time, in a cleanup step after the driver and the sound were installed. Windows did not let it open `HKLM\SOFTWARE` for writing. The program says so and checks that the driver is active. In a clean installation it also stops the NVIDIA installer after it removes the previous driver, so the program opens it again to install the new one. We do not know yet what blocks that key, or if the complete NVIDIA package fails in the same way.
+In earlier tests on that computer the NVIDIA installer ended with `0x80070005` (access denied). [The cause](docs/development.md#the-0x80070005-error) was how the tests were started: from a packaged application that isolates the registry. The complete NVIDIA package fails there in the same way, and both end without errors outside of it. As administrator, the program now notices it and does not install. Open it from File Explorer, the Start menu or a normal terminal.
 
 [ROADMAP.md](ROADMAP.md) has the pending work, and [CHANGELOG.md](CHANGELOG.md) what changes in each version.
 

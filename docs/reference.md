@@ -180,6 +180,7 @@ Installing a driver with the app was checked with 621.47. To remove it later, un
 - In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The program warns about it.
 - The classic Control Panel comes with the driver, but NVIDIA does not enable it on many cards. The program adds it with DISM and it appears the next time you sign in. It cannot be added in Safe Mode. On those cards, a clean installation removes the one you had, and NVIDIA no longer updates it.
 - The window is drawn by the processor, so that it stays open while the graphics driver is replaced.
+- Some applications from the Microsoft Store isolate the programs that they open, and the NVIDIA installer fails there with `0x80070005`. The program notices it as administrator and does not install. Open it from File Explorer or the Start menu. [Why it happens](development.md#the-0x80070005-error).
 - If a clean installation removes the previous driver and stops, the program opens the NVIDIA installer again, without the clean option.
 - Without an NVIDIA driver, Windows does not know the name of the card. Choose it in "Show all versions" or with `--gpu`, or use a package on disk.
 - An interrupted download starts again.

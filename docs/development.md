@@ -50,20 +50,30 @@ After publishing a version:
 
 ## Exit codes of the NVIDIA installer
 
-[NVIDIA documents them](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/windows.html): 0 is success, 1 is success with a restart needed, and any other value is a failure. That guide is about its data center drivers, which use the same installer. In a real installation we have only seen `0x80070005`.
+[NVIDIA documents them](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/windows.html): 0 is success, 1 is success with a restart needed, and any other value is a failure. That guide is about its data center drivers, which use the same installer. In real installations we have only seen 0 and `0x80070005`.
 
 ## The `0x80070005` error
 
-What we know from one computer with Windows 11 (build 26200):
+The NVIDIA installer ends with this code when it runs inside the isolation that Windows gives to some packaged applications (MSIX, such as the ones from the Microsoft Store). Everything that such an application opens is isolated too, also as administrator. Windows then refuses to change the values of `HKLM\SOFTWARE`, and the last step of the installer (`AfterInstall`) opens that key for writing.
 
-- The step that fails is the last one of the NVIDIA installer (`AfterInstall`), which opens `HKLM\SOFTWARE` for writing.
-- The permissions of the key are the ones of Windows, with full control for administrators. Even so, PowerShell as administrator gets the same error when it asks to write values in that key, without any NVIDIA file involved. So the removed components are not the cause, and the complete package should fail in the same way. That was not tried.
-- Opening the key with the maximum access allowed works, and so does writing in `HKLM\SOFTWARE\NVIDIA Corporation`. This is how a filter of the registry behaves, not a permission.
-- Among the filters loaded on that computer, the main suspect is `UCPD.sys`, a driver of Windows that protects some settings. It is not confirmed: that needs to compare with it turned off, which changes the security of Windows.
+What we measured on one computer with Windows 11 (build 26200), with the same user, the same administrator rights and the same files:
 
-The driver and the sound are already installed when it happens, so the program checks the active version and returns 3.
+| Started from | Writing in `HKLM\SOFTWARE` | Trimmed 621.47 | Complete NVIDIA package 621.47 |
+|---|---|---|---|
+| A packaged application that isolates the registry | Access denied | `0x80070005` | `0x80070005` |
+| Task Scheduler, outside of it | Works | 0 | 0 |
 
-A clean installation is different: the error comes after the installer removes the previous driver, and it stops there without installing the new one. When that leaves the card without a driver, the program opens the installer again without the clean option.
+- It is not a permission: another key with the same permissions can be written, and a handle that Windows opened with full access still cannot write.
+- It is not `UCPD.sys`, which we suspected before. It is loaded in both cases, and its code is practically absent from the calls that are denied.
+- It is not every packaged application. What Windows Terminal opens can write in that key.
+
+The driver and the sound are already installed when it happens. A clean installation is worse: the error comes after the installer removes the previous driver, and it stops there without installing the new one.
+
+For that reason the program opens that key for writing before anything else, and refuses to install if Windows denies it. It can only check it as administrator. The command line without those rights leaves that request to the NVIDIA installer, and then there is no check.
+
+If the installer fails for another reason after a clean installation removed the driver, the program opens it again without the clean option.
+
+To test real installations from a packaged tool, start them with Task Scheduler, with the highest privileges.
 
 ## The catalog of a modified driver
 

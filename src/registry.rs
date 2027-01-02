@@ -6,9 +6,10 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS},
     System::Registry::{
-        HKEY, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_SZ,
-        RRF_NOEXPAND, RRF_RT_ANY, RegCloseKey, RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW,
-        RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetKeyValueW,
+        HKEY, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_BINARY, REG_DWORD,
+        REG_EXPAND_SZ, REG_SZ, RRF_NOEXPAND, RRF_RT_ANY, RegCloseKey, RegDeleteKeyValueW,
+        RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW,
+        RegSetKeyValueW,
     },
 };
 
@@ -104,6 +105,15 @@ impl Root {
                 value.data.len() as u32,
             )
         })
+    }
+
+    /// Whether Windows lets this program change the values of a key. It changes nothing.
+    pub fn check_writable(&self, key: &str) -> io::Result<()> {
+        let key = wide(key);
+        let mut open = null_mut();
+        check(unsafe { RegOpenKeyExW(self.0, key.as_ptr(), 0, KEY_SET_VALUE, &mut open) })?;
+        unsafe { RegCloseKey(open) };
+        Ok(())
     }
 
     pub fn delete(&self, key: &str, name: &str) -> io::Result<()> {
@@ -240,6 +250,17 @@ pub mod testing {
         assert!(!root.has_key("A"));
         root.forget("B", "x").unwrap();
         assert!(root.has_key(r"B\inside"));
+    }
+
+    #[test]
+    fn checks_a_key_without_changing_it() {
+        let hive = Hive::default();
+        let root = &hive.root;
+        let missing = root.check_writable("A").unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+        assert!(!root.has_key("A"));
+        root.write("A", "x", &Value::dword(1)).unwrap();
+        root.check_writable("A").unwrap();
     }
 
     #[test]
