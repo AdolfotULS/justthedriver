@@ -12,13 +12,15 @@ Installing changes the driver of the computer. Create a restore point first and 
 
 - [x] Unattended installation of a trimmed driver, from the folder and from the single `.exe`, over the same version.
 - [x] Secure Boot: no code integrity events (3076 or 3077) about the driver after a restart.
-- [ ] Change to a newer and to an older version.
-- [ ] Installation with the NVIDIA window, and a clean installation.
-- [ ] Installation with the NVIDIA App. Preparing it with everything that it needs was checked with 621.47.
-- [ ] Sound over HDMI and DisplayPort with the trimmed driver.
-- [ ] Each tweak after a restart, and undoing it.
+- [x] Change to an older and to a newer version: 621.47, 621.40 and 621.47 again.
+- [x] Unattended clean installation.
+- [ ] Clean installation with the NVIDIA window. It left the card without a driver before the fix, and was not repeated.
+- [x] Installation with the NVIDIA App 11.0.9, which opens.
+- [ ] Sound over HDMI and DisplayPort with the trimmed driver. Windows shows the devices working, but nobody listened to them.
+- [ ] Each tweak after restarting Windows. Applying and undoing them was checked, and two of them after restarting only the card.
 - [ ] Classic Control Panel after signing in again.
-- [ ] A driver without telemetry, signed by JustTheDriver.
+- [x] A driver without telemetry, signed by JustTheDriver, and going back to the original.
+- [ ] The method compatible with Easy Anti-Cheat. Windows shows its warning, and nobody has accepted it yet.
 - [ ] The notice of a new driver, and with a full screen game open.
 - [ ] Programs that run before and after the installation, and the automatic restart.
 - [ ] Installing from a copied folder, and with the single `.exe` on a computer without JustTheDriver.
@@ -53,7 +55,7 @@ Installing changes the driver of the computer. Create a restore point first and 
 - [x] Publish a version with a `v*` tag.
 - [x] Build without the folders of the computer that compiles.
 - [x] Changelog and release notes: what is tested, what is not and how to undo it.
-- [ ] See the notice of a new version of JustTheDriver: open 0.2.0 when a newer one is published.
+- [x] See the notice of a new version of JustTheDriver: 0.2.0 offers 0.2.1. Checked in tests, with the real answer of GitHub.
 - [x] Explain the SmartScreen warning.
 - [ ] Sign the programs. [The free option](docs/development.md#release) needs a published release.
 - [ ] Publish in winget and Scoop. Each build writes the manifests.

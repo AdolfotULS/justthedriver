@@ -153,7 +153,8 @@ struct SystemArgs {
     /// Name that Windows shows for the added card
     #[arg(long, default_value = DEFAULT_NAME, requires = "add_hardware")]
     name: String,
-    /// Signs a modified driver with the method compatible with Easy Anti-Cheat
+    /// Signs a modified driver with the method compatible with Easy Anti-Cheat. Windows shows a
+    /// warning and the installation waits until you answer it
     #[arg(long)]
     easy_anti_cheat: bool,
 }

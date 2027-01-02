@@ -207,6 +207,16 @@ impl Prepared {
         Ok(fs::rename(staging.path(), backup)?)
     }
 
+    /// Whether this is the content of a file that the changes to the driver left different.
+    pub fn has_modified(&self, content: &[u8]) -> Result<bool> {
+        for (path, original) in &self.originals {
+            if original != content && fs::read(path)? == content {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Applies the changes to the original driver and signs it. Returns its signature, if it has a
     /// new one.
     pub fn modify_driver(&self, options: &DriverOptions) -> Result<Option<Signed>> {
@@ -415,6 +425,7 @@ mod tests {
         let main = directory.join(DRIVER).join("nv_dispi.inf");
         fs::create_dir(directory.join(DRIVER)).unwrap();
         fs::write(&main, inf).unwrap();
+        fs::write(directory.join(DRIVER).join("other.inf"), "untouched").unwrap();
         fs::write(directory.join(CATALOG), "original").unwrap();
         fs::write(directory.join(DEVICES), "DEV_2783").unwrap();
         let prepared = prepared(directory);
@@ -435,6 +446,10 @@ mod tests {
             assert!(listed());
         }
         assert!(!cut.exists());
+        // Windows may keep another file of the original driver in use.
+        assert!(prepared.has_modified(&fs::read(&main).unwrap()).unwrap());
+        assert!(!prepared.has_modified(inf.as_bytes()).unwrap());
+        assert!(!prepared.has_modified(b"untouched").unwrap());
         // As if the computer had turned off while it wrote the catalog, and later while it deleted
         // the backup.
         fs::remove_file(directory.join(CATALOG)).unwrap();

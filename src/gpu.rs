@@ -10,7 +10,8 @@ use windows_sys::{
         Devices::{
             DeviceAndDriverInstallation::*,
             Properties::{
-                DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_Driver, DEVPKEY_Device_DriverVersion,
+                DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_Driver, DEVPKEY_Device_DriverInfPath,
+                DEVPKEY_Device_DriverProvider, DEVPKEY_Device_DriverVersion,
                 DEVPKEY_Device_HardwareIds, DEVPKEY_Device_InstanceId,
             },
         },
@@ -28,6 +29,8 @@ use windows_sys::{
 };
 
 const WINDOWS_11_FIRST_BUILD: u32 = 22000;
+/// Windows calls such a card "Display" or "Microsoft Basic Display Adapter".
+const WITHOUT_DRIVER: &str = "NVIDIA card without its driver";
 
 #[derive(Debug)]
 pub struct Gpu {
@@ -126,20 +129,46 @@ pub fn has_studio_driver() -> Option<bool> {
 pub fn detect() -> Vec<Gpu> {
     let mut gpus = Vec::new();
     let portable = is_portable();
-    for_each_device(DIGCF_PRESENT, &GUID_DEVCLASS_DISPLAY, |property| {
-        let hardware_ids = property(&DEVPKEY_Device_HardwareIds);
-        if let Some(device_id) = hardware_ids.as_deref().and_then(nvidia_device_id) {
-            gpus.push(Gpu {
-                name: property(&DEVPKEY_Device_DeviceDesc).unwrap_or_default(),
-                device_id,
-                driver_version: property(&DEVPKEY_Device_DriverVersion)
-                    .as_deref()
-                    .and_then(nvidia_version),
-                portable,
-            });
+    // Without a driver, the card has no class.
+    for_each_device(DIGCF_PRESENT | DIGCF_ALLCLASSES, null(), |property| {
+        gpus.extend(read_gpu(property, portable));
+    });
+    // The first one is the card that the program works with.
+    gpus.sort_by_key(|gpu| gpu.driver_version.is_none());
+    gpus
+}
+
+fn read_gpu(property: &dyn Fn(&DEVPROPKEY) -> Option<String>, portable: bool) -> Option<Gpu> {
+    let hardware_ids = property(&DEVPKEY_Device_HardwareIds)?;
+    if device_kind(&hardware_ids) != Some(DeviceKind::Display) {
+        return None;
+    }
+    let has_driver =
+        property(&DEVPKEY_Device_DriverProvider).is_some_and(|name| name.contains("NVIDIA"));
+    Some(Gpu {
+        name: property(&DEVPKEY_Device_DeviceDesc)
+            .filter(|_| has_driver)
+            .unwrap_or_else(|| WITHOUT_DRIVER.into()),
+        device_id: nvidia_device_id(&hardware_ids)?,
+        driver_version: property(&DEVPKEY_Device_DriverVersion)
+            .filter(|_| has_driver)
+            .as_deref()
+            .and_then(nvidia_version),
+        portable,
+    })
+}
+
+/// The names that Windows gave to the INF of the driver that each card uses, such as `oem10.inf`.
+pub fn driver_infs() -> Vec<String> {
+    let mut infs = Vec::new();
+    for_each_device(DIGCF_PRESENT | DIGCF_ALLCLASSES, null(), |property| {
+        if property(&DEVPKEY_Device_HardwareIds)
+            .is_some_and(|ids| device_kind(&ids) == Some(DeviceKind::Display))
+        {
+            infs.extend(property(&DEVPKEY_Device_DriverInfPath));
         }
     });
-    gpus
+    infs
 }
 
 pub fn nvidia_devices() -> Vec<NvidiaDevice> {
@@ -257,6 +286,38 @@ mod tests {
         let nvidia = r"PCI\VEN_10DE&DEV_2783&SUBSYS_00000000&REV_A1";
         assert_eq!(nvidia_device_id(nvidia).as_deref(), Some("2783"));
         assert_eq!(nvidia_device_id(r"PCI\VEN_1002&DEV_164E"), None);
+    }
+
+    #[test]
+    fn finds_a_card_without_its_driver() {
+        let card = r"PCI\VEN_10DE&DEV_2783 PCI\VEN_10DE&DEV_2783&CC_0300";
+        let read = |name: &str, driver: Option<(&str, &str)>| {
+            let property = |key: &DEVPROPKEY| {
+                let same = |other: &DEVPROPKEY| {
+                    (key.fmtid.data1, key.pid) == (other.fmtid.data1, other.pid)
+                };
+                let text = if same(&DEVPKEY_Device_HardwareIds) {
+                    Some(card)
+                } else if same(&DEVPKEY_Device_DeviceDesc) {
+                    Some(name)
+                } else if same(&DEVPKEY_Device_DriverProvider) {
+                    driver.map(|(provider, _)| provider)
+                } else {
+                    driver.map(|(_, version)| version)
+                };
+                text.map(str::to_owned)
+            };
+            let gpu = read_gpu(&property, false).unwrap();
+            assert_eq!(gpu.device_id, "2783");
+            (gpu.name, gpu.driver_version)
+        };
+        let without = (WITHOUT_DRIVER.to_owned(), None);
+        assert_eq!(read("Display", None), without);
+        let basic = Some(("Microsoft", "10.0.26100.1"));
+        assert_eq!(read("Microsoft Basic Display Adapter", basic), without);
+        let nvidia = Some(("NVIDIA", "32.0.16.2147"));
+        let expected = ("NVIDIA GeForce".to_owned(), Some("621.47".to_owned()));
+        assert_eq!(read("NVIDIA GeForce", nvidia), expected);
     }
 
     #[test]

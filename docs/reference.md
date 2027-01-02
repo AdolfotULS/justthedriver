@@ -65,7 +65,7 @@ Changing the driver breaks its Microsoft signature, so the program signs it agai
 - It creates a certificate for that installation. The key exists only in memory and is discarded after signing.
 - Windows then trusts that certificate, which is added to `Root` and `TrustedPublisher`. "Remove certificates" on the first page removes it.
 - Programs such as `nvlddmkm.sys` are not modified and keep their own signature.
-- "Use method compatible with Easy Anti-Cheat" leaves those programs out of the new signature, so only the original one counts.
+- "Use method compatible with Easy Anti-Cheat" leaves those programs out of the new signature, so only the original one counts. Because of that, Windows warns that it cannot verify the publisher, and the installation waits until you answer, also if it is unattended. If you refuse, the driver you had stays, unless a clean installation already removed it.
 - Some games with anti-cheat may still reject a modified driver.
 
 ## Command line
@@ -104,7 +104,7 @@ Options of `build`:
 | `--keep <ids>` and `--remove <ids>` | Changes the components, separated by commas |
 | `--rules <file.toml>` | Uses your own rules |
 | `--installer-telemetry` | Leaves the telemetry and the advertising of the NVIDIA installer on |
-| `--clean` | The installer deletes your previous NVIDIA settings |
+| `--clean` | The installer deletes your previous NVIDIA settings. |
 | `--unattended` | The installer asks nothing. By using it you accept the NVIDIA license, found in `EULA.txt` |
 | `--restart` | With `--unattended`, restarts Windows at the end of the installation if it is needed |
 | `--remove-unknown <folders>` | Removes folders that the rules do not know, separated by commas |
@@ -125,7 +125,7 @@ Options of `install`. All except `--control-panel` and the last two need a termi
 | `--run-before <command>` and `--run-after <command>` | Programs to run before and after installing |
 | `--disable-driver-telemetry` | [Changes the driver](#options-that-change-the-driver) to turn off its telemetry |
 | `--add-hardware <id> --like <id> [--inf <file>] [--name <name>]` | Changes the driver to support another card, with the settings of a similar one. `--like` also accepts `device.subsystem.vendor`, such as `2783.1435.10DE` |
-| `--easy-anti-cheat` | Signs a modified driver with the method compatible with Easy Anti-Cheat |
+| `--easy-anti-cheat` | Signs a modified driver with the method compatible with Easy Anti-Cheat. Windows shows a warning that you have to answer |
 | `--restart` | Restarts Windows at the end if it is needed. Only for folders created with `build --unattended` |
 | `--ignore-saved` | Does not use the choices saved in the folder |
 
@@ -165,7 +165,7 @@ It is optional. The app comes inside the driver package, so it is not a separate
 
 Selecting it adds what the app needs: FrameView, NV Container, NV Backend, MessageBus, ShadowPlay, Virtual Audio, DLISR, the Control Panel libraries and the telemetry. If you clear one of them in the window, the app is cleared too.
 
-Preparing a driver with the app was checked with 621.47. Installing it was not tested yet.
+Installing a driver with the app was checked with 621.47. To remove it later, uninstall it from Windows: a driver without the app does not remove it.
 
 ## What changes in the package
 
@@ -180,6 +180,8 @@ Preparing a driver with the app was checked with 621.47. Installing it was not t
 - In Safe Mode, the NVIDIA installer skips some parts of the NVIDIA App without saying so. The program warns about it.
 - The classic Control Panel comes with the driver, but NVIDIA does not enable it on many cards. The program adds it with DISM and it appears the next time you sign in. It cannot be added in Safe Mode. On those cards, a clean installation removes the one you had, and NVIDIA no longer updates it.
 - The window is drawn by the processor, so that it stays open while the graphics driver is replaced.
+- If a clean installation removes the previous driver and stops, the program opens the NVIDIA installer again, without the clean option.
+- Without an NVIDIA driver, Windows does not know the name of the card. Choose it in "Show all versions" or with `--gpu`, or use a package on disk.
 - An interrupted download starts again.
 - About 5 GB of free space are needed.
 - A prepared folder in a place where you can write, such as Downloads, can also be changed by any other program that you run, and its installer later runs as administrator. To avoid it, prepare the driver just before you install it, or install JustTheDriver in Program Files.
@@ -190,7 +192,7 @@ Preparing a driver with the app was checked with 621.47. Installing it was not t
 | To undo | Do this |
 |---|---|
 | The tweaks | "Undo applied tweaks" on the first page. Then restart |
-| The certificate of a modified driver | First install an unmodified driver. Then "Remove certificates" on the first page |
+| The certificate of a modified driver | First install an unmodified driver. Then "Remove certificates" on the first page. Windows keeps a copy of the modified driver, without using it, until you remove it with `pnputil` |
 | The driver | Prepare the version you had, from the list or from a package on disk, and install it. "Perform a clean installation" also deletes the settings of the other one |
 | The removed components | Prepare the same version again, choose "All" and install it, or run the original installer from the NVIDIA website |
 | The block of Windows Update | It ends by itself. If the computer turned off in the middle, open the program once, or run the single `.exe` again and answer no |

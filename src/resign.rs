@@ -13,6 +13,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use windows_sys::{
     Win32::{
+        Devices::DeviceAndDriverInstallation::SetupDecompressOrCopyFileW,
         Foundation::INVALID_HANDLE_VALUE,
         Security::{
             Cryptography::{
@@ -22,7 +23,7 @@ use windows_sys::{
             WinTrust::*,
         },
     },
-    core::{GUID, PCSTR, w},
+    core::{GUID, PCSTR, PCWSTR, w},
 };
 
 use crate::{
@@ -34,10 +35,13 @@ use crate::{
 
 const ENCODING: u32 = 0x10001;
 const HASH_BYTES: usize = 32;
+const SHORT_HASH_BYTES: usize = 20;
 const SHA256_OID: &std::ffi::CStr = c"2.16.840.1.101.3.4.2.1";
+const SHA1_OID: &std::ffi::CStr = c"1.3.14.3.2.26";
 const FLAT_FILE: GUID = GUID::from_u128(0xde351a42_8e59_11d0_8c47_00c04fc295ee);
 const EXECUTABLE: GUID = GUID::from_u128(0xc689aab8_8e78_11d0_8c47_00c04fc295ee);
 const HASHING_THREADS: usize = 8;
+const COMPRESSED: &[u8] = b"MSCF";
 const TRUSTED: &str = "Certificates";
 
 /// The key lives only in the memory of this process, so nobody can sign anything else with it.
@@ -92,6 +96,7 @@ pub struct Signed {
 struct Member {
     name: String,
     hash: [u8; HASH_BYTES],
+    short_hash: [u8; SHORT_HASH_BYTES],
     subject: GUID,
 }
 
@@ -106,6 +111,14 @@ pub fn rebuild(driver: &Path, catalog: &Path, keep_original: bool) -> Result<Sig
         path.extension()
             .is_none_or(|kind| !kind.eq_ignore_ascii_case("cat"))
     });
+    let expanded = tempfile::tempdir()?;
+    for (number, path) in files.iter_mut().enumerate() {
+        if is_compressed(path)? {
+            let folder = expanded.path().join(number.to_string());
+            fs::create_dir(&folder)?;
+            *path = expand(path, &folder.join(path.file_name().unwrap_or_default()))?;
+        }
+    }
     if keep_original {
         files.retain(|path| !has_own_signature(path));
     }
@@ -158,6 +171,27 @@ fn collect_files(folder: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn is_compressed(path: &Path) -> Result<bool> {
+    let mut start = Vec::new();
+    File::open(path)?
+        .take(COMPRESSED.len() as u64)
+        .read_to_end(&mut start)?;
+    Ok(start == COMPRESSED)
+}
+
+/// Windows expands the compressed files of a driver before it checks them against the catalog.
+fn expand(path: &Path, target: &Path) -> Result<PathBuf> {
+    let (from, to) = (wide(path), wide(target));
+    let error = unsafe { SetupDecompressOrCopyFileW(from.as_ptr(), to.as_ptr(), null()) };
+    ensure!(
+        error == 0,
+        "could not expand {}: {}",
+        path.display(),
+        std::io::Error::from_raw_os_error(error as i32)
+    );
+    Ok(target.to_owned())
 }
 
 /// Looks for the certificate table in the header of a Windows program.
@@ -215,13 +249,41 @@ fn hash_files(files: &[PathBuf]) -> Result<Vec<Member>> {
 
 fn hash_file(path: &Path) -> Result<Member> {
     let file = File::open(path)?;
-    let mut hash = [0; HASH_BYTES];
-    let mut size = HASH_BYTES as u32;
     let mut subject = FLAT_FILE;
+    unsafe {
+        let path = wide(path);
+        if CryptSIPRetrieveSubjectGuidForCatalogFile(
+            path.as_ptr(),
+            file.as_raw_handle(),
+            &mut subject,
+        ) == 0
+        {
+            subject = FLAT_FILE;
+        }
+    }
+    Ok(Member {
+        name: path
+            .file_name()
+            .and_then(OsStr::to_str)
+            .context("invalid file name")?
+            .to_lowercase(),
+        hash: catalog_hash(&file, w!("SHA256")).with_context(|| could_not_hash(path))?,
+        short_hash: catalog_hash(&file, w!("SHA1")).with_context(|| could_not_hash(path))?,
+        subject,
+    })
+}
+
+fn could_not_hash(path: &Path) -> String {
+    format!("could not hash {}", path.display())
+}
+
+fn catalog_hash<const BYTES: usize>(file: &File, algorithm: PCWSTR) -> Result<[u8; BYTES]> {
+    let mut hash = [0; BYTES];
+    let mut size = BYTES as u32;
     let hashed = unsafe {
         let mut admin = 0;
         ensure!(
-            CryptCATAdminAcquireContext2(&mut admin, null(), w!("SHA256"), null(), 0) != 0,
+            CryptCATAdminAcquireContext2(&mut admin, null(), algorithm, null(), 0) != 0,
             "Windows could not start hashing"
         );
         let hashed = CryptCATAdminCalcHashFromFileHandle2(
@@ -232,27 +294,13 @@ fn hash_file(path: &Path) -> Result<Member> {
             0,
         );
         CryptCATAdminReleaseContext(admin, 0);
-        let path = wide(path);
-        if CryptSIPRetrieveSubjectGuidForCatalogFile(
-            path.as_ptr(),
-            file.as_raw_handle(),
-            &mut subject,
-        ) == 0
-        {
-            subject = FLAT_FILE;
-        }
-        hashed != 0 && size as usize == HASH_BYTES
+        hashed
     };
-    ensure!(hashed, "could not hash {}", path.display());
-    Ok(Member {
-        name: path
-            .file_name()
-            .and_then(OsStr::to_str)
-            .context("invalid file name")?
-            .to_lowercase(),
-        hash,
-        subject,
-    })
+    ensure!(
+        hashed != 0 && size as usize == BYTES,
+        "Windows gave no hash"
+    );
+    Ok(hash)
 }
 
 fn write_catalog(path: &Path, members: &[Member]) -> Result<()> {
@@ -321,48 +369,57 @@ unsafe fn fill_catalog(
             } else {
                 (SPC_CAB_DATA_OBJID, encode(SPC_CAB_DATA_OBJID, &link)?)
             };
-            let mut hash = member.hash;
-            let mut data = SIP_INDIRECT_DATA {
-                Data: CRYPT_ATTRIBUTE_TYPE_VALUE {
-                    pszObjId: oid.cast_mut(),
-                    Value: blob(&mut encoded),
-                },
-                DigestAlgorithm: CRYPT_ALGORITHM_IDENTIFIER {
-                    pszObjId: SHA256_OID.as_ptr().cast_mut().cast(),
-                    ..Default::default()
-                },
-                Digest: blob(&mut hash),
-            };
-            let tag: String = hash.iter().map(|byte| format!("{byte:02X}")).collect();
-            let tag = wide(tag);
-            let mut subject = member.subject;
-            let added = CryptCATPutMemberInfo(
-                catalog,
-                null(),
-                tag.as_ptr(),
-                &mut subject,
-                0x200,
-                size_of::<SIP_INDIRECT_DATA>() as u32,
-                (&raw mut data).cast(),
-            );
-            ensure!(!added.is_null(), "could not sign {}", member.name);
-            // The same attributes that Microsoft's own catalog has for each file.
-            for (name, text) in [(w!("File"), member.name.as_str()), (w!("OSAttr"), "2:10.0")] {
-                let mut text = wide(text);
-                let bytes = (text.len() * 2) as u32;
-                let put = CryptCATPutAttrInfo(
+            // Windows looks for the files of a driver by the shorter hash, and rejects the driver
+            // without it.
+            let (mut hash, mut short_hash) = (member.hash, member.short_hash);
+            for (hash, algorithm) in [
+                (hash.as_mut_slice(), SHA256_OID),
+                (short_hash.as_mut_slice(), SHA1_OID),
+            ] {
+                let tag = wide(hexadecimal(hash));
+                let mut data = SIP_INDIRECT_DATA {
+                    Data: CRYPT_ATTRIBUTE_TYPE_VALUE {
+                        pszObjId: oid.cast_mut(),
+                        Value: blob(&mut encoded),
+                    },
+                    DigestAlgorithm: CRYPT_ALGORITHM_IDENTIFIER {
+                        pszObjId: algorithm.as_ptr().cast_mut().cast(),
+                        ..Default::default()
+                    },
+                    Digest: blob(hash),
+                };
+                let mut subject = member.subject;
+                let added = CryptCATPutMemberInfo(
                     catalog,
-                    added,
-                    name,
-                    kind,
-                    bytes,
-                    text.as_mut_ptr().cast(),
+                    null(),
+                    tag.as_ptr(),
+                    &mut subject,
+                    0x200,
+                    size_of::<SIP_INDIRECT_DATA>() as u32,
+                    (&raw mut data).cast(),
                 );
-                ensure!(!put.is_null(), "could not describe {}", member.name);
+                ensure!(!added.is_null(), "could not sign {}", member.name);
+                // The same attributes that Microsoft's own catalog has for each file.
+                for (name, text) in [(w!("File"), member.name.as_str()), (w!("OSAttr"), "2:10.0")] {
+                    let mut text = wide(text);
+                    let put = CryptCATPutAttrInfo(
+                        catalog,
+                        added,
+                        name,
+                        kind,
+                        (text.len() * 2) as u32,
+                        text.as_mut_ptr().cast(),
+                    );
+                    ensure!(!put.is_null(), "could not describe {}", member.name);
+                }
             }
         }
     }
     Ok(())
+}
+
+fn hexadecimal(hash: &[u8]) -> String {
+    hash.iter().map(|byte| format!("{byte:02X}")).collect()
 }
 
 fn blob(data: &mut [u8]) -> CRYPT_INTEGER_BLOB {
@@ -398,21 +455,28 @@ pub mod testing {
 
     /// Checks a file against a catalog. Everything but the trust in its certificate must be right.
     pub fn is_covered(catalog: &Path, file: &Path) -> bool {
-        let Ok(member) = hash_file(file) else {
+        let Ok(mut member) = hash_file(file) else {
             return false;
         };
-        let tag: String = member.hash.iter().map(|b| format!("{b:02X}")).collect();
-        let (catalog, tag, path) = (wide(catalog), wide(tag), wide(file));
-        let mut hash = member.hash;
+        let found = [
+            is_listed(catalog, file, w!("SHA256"), &mut member.hash),
+            is_listed(catalog, file, w!("SHA1"), &mut member.short_hash),
+        ];
+        assert_eq!(found[0], found[1], "only one of the hashes is right");
+        found[0]
+    }
+
+    fn is_listed(catalog: &Path, file: &Path, algorithm: PCWSTR, hash: &mut [u8]) -> bool {
+        let (catalog, tag, path) = (wide(catalog), wide(hexadecimal(hash)), wide(file));
         let mut admin = 0;
-        unsafe { CryptCATAdminAcquireContext2(&mut admin, null(), w!("SHA256"), null(), 0) };
+        unsafe { CryptCATAdminAcquireContext2(&mut admin, null(), algorithm, null(), 0) };
         let mut info = WINTRUST_CATALOG_INFO {
             cbStruct: size_of::<WINTRUST_CATALOG_INFO>() as u32,
             pcwszCatalogFilePath: catalog.as_ptr(),
             pcwszMemberTag: tag.as_ptr(),
             pcwszMemberFilePath: path.as_ptr(),
             pbCalculatedFileHash: hash.as_mut_ptr(),
-            cbCalculatedFileHash: HASH_BYTES as u32,
+            cbCalculatedFileHash: hash.len() as u32,
             hCatAdmin: admin,
             ..Default::default()
         };
@@ -446,6 +510,23 @@ pub mod testing {
 
         fs::write(&inf, "[Version]\r\nchanged").unwrap();
         assert!(!is_covered(&catalog, &inf));
+    }
+
+    #[test]
+    fn signs_the_content_of_compressed_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let (driver, plain) = (folder.path().join("driver"), folder.path().join("b.dll"));
+        fs::create_dir(&driver).unwrap();
+        fs::write(&plain, "content ".repeat(100)).unwrap();
+        let packed = driver.join("b.dl_");
+        let made = std::process::Command::new("makecab")
+            .args([&plain, &packed])
+            .output()
+            .unwrap();
+        assert!(made.status.success() && is_compressed(&packed).unwrap());
+        let catalog = folder.path().join("c.cat");
+        rebuild(&driver, &catalog, false).unwrap();
+        assert!(is_covered(&catalog, &plain));
     }
 
     #[test]

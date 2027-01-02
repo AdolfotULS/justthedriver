@@ -104,7 +104,8 @@ pub fn describe(choices: &Choices) -> Vec<String> {
     }
     add(
         driver.modifies() && driver.keep_signatures,
-        "Signs the driver with the method compatible with Easy Anti-Cheat",
+        "Signs the driver with the method compatible with Easy Anti-Cheat. Windows warns that it \
+         cannot verify the publisher and waits for your answer",
     );
     for tweak in &choices.tweaks {
         add(true, &format!("Tweak: {}", name(tweak)));
